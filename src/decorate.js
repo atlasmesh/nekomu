@@ -83,7 +83,7 @@ function refreshPlan() {
   $('undoMove').disabled = !moveHistory.length;
   $('resetRoom').disabled = draftPlan.stock === true;
   $('saveRoom').disabled = !!draftPlan.error;
-  $('layoutMessage').textContent = draftPlan.error || layoutReadError || 'このブラウザに配置を保存します。';
+  $('layoutMessage').textContent = draftPlan.error || layoutReadError || tr('このブラウザに配置を保存します。');
   $('layoutMessage').classList.toggle('invalid', !!draftPlan.error || !!layoutReadError);
   const [x, z] = draftLayout[id], rect = furnitureRect(chosenPiece, draftLayout[id]);
   const frame = $('pieceFrame');
@@ -211,7 +211,7 @@ $('saveRoom').onclick = () => {
       $('layoutMessage').classList.add('invalid');
       return;
     }
-    notify(layoutReadError || '模様替えをしました');
+    notify(layoutReadError || tr('模様替えをしました'));
   }
   layoutEditor.close();
 };

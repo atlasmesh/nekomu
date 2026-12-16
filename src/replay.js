@@ -255,14 +255,14 @@ function beginReview(kind) {
   $('stepsOption').hidden = !isTurn(kind);
   $('soloTab').setAttribute('aria-pressed', solo);
   $('passTab').setAttribute('aria-pressed', !jump && !solo);
-  $('overhead').textContent = jump || kind === 'gait' ? '真横に戻す' : care ? '斜めに戻す' : '真上に戻す';
+  $('overhead').textContent = jump || kind === 'gait' ? tr('真横に戻す') : care ? tr('斜めに戻す') : tr('真上に戻す');
   $('legend').innerHTML = jump
-    ? '<i></i>前足　<i></i>後ろ足'
+    ? tr('<i></i>前足　<i></i>後ろ足')
     : kind === 'wash'
-      ? '<i></i>前足　<i></i>口元'
+      ? tr('<i></i>前足　<i></i>口元')
       : kind === 'scratch'
-        ? '<i></i>肩　<i></i>後ろ足'
-        : '<i></i>肩　<i></i>腰';
+        ? tr('<i></i>肩　<i></i>後ろ足')
+        : tr('<i></i>肩　<i></i>腰');
   r.kind = kind;
   r.frames = recordPass(kind);
   r.at = 0;
@@ -295,7 +295,7 @@ function endReview() {
 }
 function reviewPlay(running) {
   review.running = running;
-  $('demoPlay').textContent = running ? '一時停止' : '再生';
+  $('demoPlay').textContent = running ? tr('一時停止') : tr('再生');
 }
 function seekReview(frame) {
   reviewPlay(false);
@@ -370,8 +370,8 @@ function showReview(dt) {
     }
   }
   $('scrub').value = idx;
-  $('demoTime').textContent = (idx / r.hz).toFixed(2) + ' 秒';
-  $('demoPhase').textContent = pair[0].phase;
+  $('demoTime').textContent = (idx / r.hz).toFixed(2) + tr(' 秒');
+  $('demoPhase').textContent = tr(pair[0].phase);
   renderer.render(scene, camera);
   let overlay = $('track'),
     dots = $('dots').checked;
@@ -452,7 +452,7 @@ function drawFootfalls(ctx, frames, idx) {
     const color = i < 2 ? '#177467' : '#b44323';
     const label = labels[i ^ 1]; // rig order is right, left for each pair
     label.dataset.air = foot.air;
-    label.setAttribute('aria-label', label.textContent + (foot.air ? ' 空中' : ' 接地'));
+    label.setAttribute('aria-label', label.textContent + (foot.air ? tr(' 空中') : tr(' 接地')));
     let trail = false;
     for (let j = max(0, idx - 36); j <= idx; j++) {
       const step = frames[j][0].feet[i];
@@ -496,7 +496,7 @@ function drawHind(ctx, cat, side, readout, gait) {
     const [hip, knee, hock, paw] = centers;
     $('kneeAngle').textContent = angle(hip, knee, hock);
     $('hockAngle').textContent = angle(knee, hock, paw);
-    $('footState').textContent = gait ? (paw.y <= 0.0191 ? '接地中' : '空中') : '';
+    $('footState').textContent = gait ? (paw.y <= 0.0191 ? tr('接地中') : tr('空中')) : '';
   }
   const points = centers.map((v) => {
     v.applyMatrix4(cat.root.matrixWorld).project(camera);

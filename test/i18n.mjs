@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+
+export async function checkLanguage(browser) {
+  const page = await browser.newPage({ offline: true, locale: 'zh-CN', viewport: { width: 360, height: 640 } });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.setDefaultTimeout(15000);
+  const ready = async (lang, mode = lang) => {
+    await page.locator('html[lang="' + lang + '"]').waitFor({ state: 'attached' });
+    await page.locator('#loading').waitFor({ state: 'detached' });
+    assert.equal(await page.inputValue('#language'), mode);
+  };
+  const switchLanguage = async (lang, expected = lang) => {
+    await page.click('#settings');
+    await Promise.all([page.waitForEvent('domcontentloaded'), page.selectOption('#language', lang)]);
+    await ready(expected, lang);
+  };
+  try {
+    await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
+    await ready('zh-CN', 'auto');
+    await page.click('#settings');
+    assert.equal(await page.innerText('#settingsTitle'), '系统设置');
+    assert.equal(await page.innerText('#language option:checked'), '跟随系统（简体中文）');
+    await page.keyboard.press('Escape');
+    assert.ok(await page.isHidden('#settingsDialog'));
+    assert.equal(await page.innerText('#name'), '小麦');
+    assert.equal(await page.innerText('#number'), '5只');
+    await page.click('#pause');
+    assert.equal(await page.innerText('#state'), '已暂停');
+    await page.click('#editCats');
+    await page.click('#journalToggle');
+    assert.equal(await page.innerText('#houseTitle'), '猫咪手账');
+    await page.click('#journalToggle');
+    // A name that also occurs in the translation table is still user data.
+    await page.fill('#petName', 'おやつ');
+    await page.click('#savePets');
+    await switchLanguage('en');
+    assert.equal(await page.innerText('#number'), '5 cats');
+    assert.equal(await page.innerText('#name'), 'おやつ');
+    await page.click('#next');
+    assert.equal(await page.innerText('#name'), 'Suzu');
+    await page.reload();
+    await ready('en');
+    await switchLanguage('ja');
+    assert.equal(await page.innerText('#name'), 'おやつ');
+    assert.equal(await page.innerText('#number'), '5匹');
+    await page.click('#next');
+    assert.equal(await page.innerText('#name'), 'すず');
+    await page.reload();
+    await ready('ja');
+    await switchLanguage('auto', 'zh-CN');
+    assert.equal(await page.evaluate(() => localStorage.getItem('nekomu.language')), null);
+    assert.equal(await page.innerText('#name'), 'おやつ');
+    await page.click('#next');
+    assert.equal(await page.innerText('#name'), '铃铛');
+    // Changing the mode without changing the locale must keep the room intact.
+    await page.click('#settings');
+    await page.selectOption('#language', 'zh-CN');
+    await page.click('#dismissSettings');
+    assert.equal(await page.innerText('#name'), '铃铛');
+    await page.click('#decorate');
+    assert.equal(await page.innerText('#layoutTitle'), '布置房间');
+    await page.click('#cancelRoom');
+    await page.click('#demo');
+    assert.equal(await page.innerText('#leaveReview'), '‹ 返回房间');
+    assert.deepEqual(errors, []);
+    await checkEnglishFallback(browser);
+    console.log('checkLanguage passed.');
+  } finally {
+    await page.close();
+  }
+}
+
+async function checkEnglishFallback(browser) {
+  const page = await browser.newPage({ offline: true, locale: 'fr-FR', viewport: { width: 390, height: 844 } });
+  try {
+    await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
+    await page.locator('#loading').waitFor({ state: 'detached' });
+    assert.equal(await page.getAttribute('html', 'lang'), 'en');
+    assert.equal(await page.innerText('#name'), 'Komugi');
+    await page.click('#settings');
+    assert.equal(await page.innerText('#settingsTitle'), 'System settings');
+    assert.equal(await page.innerText('#language option:checked'), 'Auto (English)');
+    await page.click('#dismissSettings');
+    await page.locator('#amount').press('Home');
+    assert.equal(await page.innerText('#number'), '1 cat');
+    await page.click('#help');
+    assert.equal(await page.innerText('#guideTitle'), 'How to play');
+    await page.keyboard.press('Escape');
+    await page.click('#editCats');
+    await page.click('#journalToggle');
+    assert.equal(await page.innerText('#houseTitle'), 'Cat journal');
+  } finally {
+    await page.close();
+  }
+}

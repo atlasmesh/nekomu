@@ -535,11 +535,11 @@ function select(c) {
   keys.clear();
 }
 function showIdentity(c) {
-  $('name').textContent = c.name;
+  $('name').textContent = displayName(c);
   $('sexMark').textContent = c.sex === 'オス' ? '♂' : '♀';
-  $('sexMark').setAttribute('aria-label', c.sex);
+  $('sexMark').setAttribute('aria-label', tr(c.sex));
   $('editCats').firstElementChild.replaceWith(catBadge(c.coat, c));
-  $('editCats').setAttribute('aria-label', 'うちの猫　' + c.name + '（' + c.sex + '）');
+  $('editCats').setAttribute('aria-label', tr('うちの猫　') + displayName(c) + '（' + tr(c.sex) + '）');
 }
 function available(spot) {
   return !cats.some((o) => o.place === spot || o.reserved === spot);

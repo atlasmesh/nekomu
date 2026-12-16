@@ -37,7 +37,7 @@ function count(n, persist = true) {
   arrangeRoom();
   if (persist) saveHousehold();
   $('amount').value = requested;
-  $('number').textContent = requested + '匹';
+  $('number').textContent = catCount(requested);
   $('minus').disabled = requested <= 1;
   $('plus').disabled = requested === MAX_CATS;
   still = 0;

@@ -14,6 +14,12 @@
 
 ## 遊び方と操作
 
+右上の歯車から「システム設定」を開けます。表示言語は最初は「自動」で、ブラウザーの優先言語に合わせて日本語・簡体字中国語・英語のいずれかを選びます。対応する言語が見つからない場合は英語で表示します。言語を指定すると、その選択をブラウザーに保存します。表示言語が変わるとページを再読み込みします。自分で付けた猫の名前はそのままです。
+
+点击右上角的齿轮打开“系统设置”。界面语言默认跟随系统，按浏览器的语言偏好匹配。没有匹配项时默认使用英文。也可手动选择简体中文、日文或英文。切换显示语言会重新加载房间，自己取的猫名会保留。
+
+Open System settings with the gear in the upper right. Auto follows your browser’s language preferences and falls back to English. Choose English, Japanese or Simplified Chinese to override it. Switching languages reloads the room and keeps your custom cat names.
+
 ### うちの猫を選ぶ
 
 左上の猫の名前を押すと「うちの猫」が開きます。気になる子を選んで「＋ 迎える」を押し、好きな名前、毛柄、性格を選んで「保存」してください。「前に移動」「後ろに移動」で、左上の矢印で会いに行く順番も変えられます。

@@ -4,6 +4,12 @@
   --font-sans: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
   --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
 }
+:root:lang(en) {
+  --font-sans: system-ui, sans-serif;
+}
+:root:lang(zh-CN) {
+  --font-sans: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+}
 * {
   box-sizing: border-box;
 }
@@ -179,6 +185,7 @@ nav button.on svg {
   background: #8f3f1d;
   color: white;
 }
+#settingsDialog,
 #household,
 #guide {
   --inset: clamp(16px, 4vw, 32px);
@@ -201,11 +208,13 @@ nav button.on svg {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
+#settingsDialog::backdrop,
 #household::backdrop,
 #guide::backdrop {
   background: #291c1370;
   backdrop-filter: blur(6px);
 }
+#settingsDialog :focus-visible,
 #household :focus-visible,
 #guide :focus-visible {
   outline: 2px solid #a54a23;
@@ -234,6 +243,7 @@ nav button.on svg {
   width: min(33%, 192px);
   height: auto;
 }
+#dismissSettings,
 #dismissGuide {
   position: absolute;
   top: 12px;
@@ -243,7 +253,48 @@ nav button.on svg {
   background: #ffffffb8;
   border-radius: 50%;
 }
+#dismissSettings:hover,
 #dismissGuide:hover { background: white }
+#settingsDialog {
+  width: min(420px, 94vw);
+  height: fit-content;
+  overflow: auto;
+}
+#settingsDialog .guideHead { padding: 19px 60px 19px 24px }
+#settingsTitle { margin: 0; font-size: 21px }
+.settingsBody {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px 10px;
+  padding: 22px clamp(16px, 5vw, 24px) 24px;
+}
+.settingsBody label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-weight: 700;
+}
+.settingsBody svg { width: 20px; height: 20px; color: var(--accent) }
+#language {
+  padding: 10px;
+  border: 1px solid #d8b99c;
+  border-radius: 12px;
+  background: #fff4e3;
+  color: #61402a;
+  font: 600 14px var(--font-sans);
+  cursor: pointer;
+  max-width: 100%;
+}
+#languageHint {
+  border-top: 1px solid var(--rule);
+  margin: 0;
+  padding-top: 13px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #725a47;
+}
 .guideTabs {
   display: flex;
   padding: 0 var(--inset);
@@ -1956,4 +2007,36 @@ body.dark-room:not(.review) #hour {
   .layoutTools { justify-content: center }
   .layoutSelection { flex-wrap: wrap }
   #layoutEditor button, #pieceSelect { padding: 7px 9px; font-size: 13px; min-height: 34px }
+}
+
+/* Leave room for the language settings button next to the help button. */
+@media (min-width: 1001px) and (max-width: 1250px) {
+  aside { gap: 4px; right: 12px }
+  aside button { width: 36px; height: 36px }
+}
+@media (min-width: 1001px) and (max-width: 1040px) {
+  aside button { width: 33px; height: 33px }
+}
+@media (max-width: 480px) {
+  #settings { position: fixed; right: 12px; top: 132px; width: 36px; height: 36px }
+  #settings svg { width: 19px; height: 19px }
+}
+
+/* Keep the name and the replay controls legible with Latin text. */
+:lang(en) #name, :lang(en) #state, :lang(en) .options strong { letter-spacing: normal }
+:lang(en) #name { font-size: 17px }
+:lang(en) .identity { min-width: 108px }
+:lang(en) #demoPhase { white-space: normal; line-height: 1.15; letter-spacing: normal }
+:lang(en) #number { font-size: 12px }
+@media (max-width: 620px), (max-height: 500px) {
+  :lang(en) #name { font-size: 14px }
+  :lang(en) .identity { min-width: 91px }
+}
+@media (max-width: 475px) {
+  :lang(en) #reviewTop .modes button { padding: 0 6px; font-size: clamp(10px, 3vw, 12px) }
+  :lang(en) #reviewTop #soloModes button { font-size: clamp(9px, 2.75vw, 12px); padding: 0 2px }
+  :lang(en) #reviewBar { padding-inline: 9px }
+  :lang(en) #contacts { flex-wrap: wrap }
+  :lang(en) .toggle button:not(#demo) { width: 44px; font-size: 11px }
+  :lang(en) #demo { width: 55px }
 }

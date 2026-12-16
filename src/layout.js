@@ -16,18 +16,18 @@ function furnishing(id, name, group, w, d, padding, points = []) {
 const spotPoints = (list) => list.flatMap((s) => [s.top, s.base]);
 const rubPoints = (i) => [rubAnchors[i].point, rubAnchors[i].stand];
 const scentPoints = (i) => [staticScentSpots[i].target, staticScentSpots[i].stand];
-furnishing('sofa', 'ソファ', sofaGroup, 1.081, 0.459, 0.22, [...spotPoints(spots), ...rubPoints(0)]);
-furnishing('bed', '猫ベッド', bed, 0.433, 0.364, 0.20, [bedSpot.top, bedSpot.base]);
-furnishing('tower', '猫タワー', tower, 0.305, 0.735, 0.145, [...spotPoints(platforms), ...rubPoints(2)]);
-furnishing('shelf', '本棚', bookcaseGroup, 0.945, 0.31, 0.23,
+furnishing('sofa', tr('ソファ'), sofaGroup, 1.081, 0.459, 0.22, [...spotPoints(spots), ...rubPoints(0)]);
+furnishing('bed', tr('猫ベッド'), bed, 0.433, 0.364, 0.20, [bedSpot.top, bedSpot.base]);
+furnishing('tower', tr('猫タワー'), tower, 0.305, 0.735, 0.145, [...spotPoints(platforms), ...rubPoints(2)]);
+furnishing('shelf', tr('本棚'), bookcaseGroup, 0.945, 0.31, 0.23,
   [...spotPoints(shelfSpots), ...rubPoints(1), ...shelfProps.flatMap((p) => [p.target, p.touch])]);
-dens.forEach((den, i) => furnishing('box' + i, '段ボール ' + (i + 1), den.g,
+dens.forEach((den, i) => furnishing('box' + i, tr('段ボール ') + (i + 1), den.g,
   i === 1 ? 0.238 : 0.30, i === 1 ? 0.30 : 0.238, 0.18, [den.base, den.center, ...scentPoints(i + 1)]));
-furnishing('tray', '猫トイレ', litterBox.g, 0.243, 0.213, 0.18, [litterBox.base, litterBox.center, ...scentPoints(4)]);
-furnishing('work', 'パソコンと本', workArea.g, 0.36, 0.30, 0, [workArea.center, workArea.sitPoint]);
-furnishing('fern', '白い鉢植え', windowPlant, 0.20, 0.20, 0.22);
-furnishing('tree', '赤い鉢植え', towerPlant, 0.19, 0.19, 0.22);
-furnishing('rug', 'ラグ', rug, 1.17, 1.17, 0, scentPoints(5));
+furnishing('tray', tr('猫トイレ'), litterBox.g, 0.243, 0.213, 0.18, [litterBox.base, litterBox.center, ...scentPoints(4)]);
+furnishing('work', tr('パソコンと本'), workArea.g, 0.36, 0.30, 0, [workArea.center, workArea.sitPoint]);
+furnishing('fern', tr('白い鉢植え'), windowPlant, 0.20, 0.20, 0.22);
+furnishing('tree', tr('赤い鉢植え'), towerPlant, 0.19, 0.19, 0.22);
+furnishing('rug', tr('ラグ'), rug, 1.17, 1.17, 0, scentPoints(5));
 let homeLayout = initialLayout, lastLayout = null, layoutReadError = '';
 let cameraFurniture = null;
 
@@ -38,9 +38,9 @@ function furnitureRect(piece, data, margin = 0) {
   return { left: x - dx, right: x + dx, back: z - dz, front: z + dz };
 }
 const fixedSpace = [
-  { name: '猫ドア', left: -3.3, right: -2.12, back: -2.23, front: -1.32 },
-  { name: '玄関', left: -3.3, right: -2.72, back: 0.81, front: 1.77 },
-  { name: '壁の階段', left: -3.3, right: -2.91, back: -1.19, front: 0.54 },
+  { name: tr('猫ドア'), left: -3.3, right: -2.12, back: -2.23, front: -1.32 },
+  { name: tr('玄関'), left: -3.3, right: -2.72, back: 0.81, front: 1.77 },
+  { name: tr('壁の階段'), left: -3.3, right: -2.91, back: -1.19, front: 0.54 },
 ];
 const overlapRect = (a, b) => a.left < b.right && a.right > b.left && a.back < b.front && a.front > b.back;
 
@@ -106,14 +106,14 @@ function inspectLayout(data) {
     const { id, name, group, padding } = piece, item = data?.[id];
     if (!Array.isArray(item) || item.length !== 3 || !item.every(Number.isFinite) ||
         !Number.isInteger(item[2]) || item[2] < 0 || item[2] > 3 || (id === 'rug' && item[2]))
-      return invalid('配置データを読み込めません。', id);
+      return invalid(tr('配置データを読み込めません。'), id);
     if (item.some((v, i) => v !== initialLayout[id][i])) stock = false;
     const rect = furnitureRect(piece, item);
     if (rect.left < -3.29 || rect.right > 3.29 || rect.back < -2.79 || rect.front > 2.79)
-      return invalid(name + 'を部屋の中に置いてください。', id);
+      return invalid(name + tr('を部屋の中に置いてください。'), id);
     if (id !== 'rug') {
       const hit = occupied.find((other) => overlapRect(rect, other));
-      if (hit) return invalid(hit.name + 'と' + name + 'が重なっています。', id);
+      if (hit) return invalid(hit.name + tr('と') + name + tr('が重なっています。'), id);
       occupied.push({ ...rect, name });
     }
     if (padding) obstacles.push({ ...furnitureRect(piece, item, padding), id });
@@ -131,30 +131,30 @@ function inspectLayout(data) {
     return obstacles.every((b) => b.id === id || !crossesBlock(from, to, b));
   };
   if (wallSteps.some((s) => !clearPath(s.base, s.top, 'wall')))
-    return invalid('壁の階段の前に、猫が跳べる空間を空けてください。');
+    return invalid(tr('壁の階段の前に、猫が跳べる空間を空けてください。'));
   for (const [name, points] of [
-    ['猫ドア', queueSpots],
-    ['窓辺', [V(-0.95, 0, -2.38), V(-0.95, 0, -1.27)]],
-    ['壁の爪とぎ', [V(2.94, 0, 1.35)]], ['パソコン', [anchors.get(workArea.sitPoint)]],
+    [tr('猫ドア'), queueSpots],
+    [tr('窓辺'), [V(-0.95, 0, -2.38), V(-0.95, 0, -1.27)]],
+    [tr('壁の爪とぎ'), [V(2.94, 0, 1.35)]], [tr('パソコン'), [anchors.get(workArea.sitPoint)]],
   ]) {
-    if (points.some((p) => !reachable(p))) return invalid(name + 'への通り道を空けてください。');
+    if (points.some((p) => !reachable(p))) return invalid(name + tr('への通り道を空けてください。'));
   }
   for (const [id, places] of [['sofa', spots], ['shelf', shelfSpots], ['tower', platforms]]) {
     if (places.some((s) => !clearPath(anchors.get(s.base), anchors.get(s.top), id))) {
       const piece = roomPieces.find((f) => f.id === id);
-      return invalid(piece.name + 'の前に、猫が跳べる空間を空けてください。', id);
+      return invalid(piece.name + tr('の前に、猫が跳べる空間を空けてください。'), id);
     }
   }
   for (const [i, box] of [...dens, litterBox].entries()) {
     if (!clearPath(anchors.get(box.base), anchors.get(box.center), i === 3 ? 'tray' : 'box' + i))
-      return invalid((i === 3 ? '猫トイレ' : '段ボール ' + (i + 1)) + 'の入口を空けてください。');
+      return invalid((i === 3 ? tr('猫トイレ') : tr('段ボール ') + (i + 1)) + tr('の入口を空けてください。'));
   }
   const center = anchors.get(bedSpot.top);
   let base = anchors.get(bedSpot.base);
   if (!clearPath(base, center, 'bed')) {
     base = Array.from({ length: 8 }, (_, i) => ahead(center, i * PI / 4, 0.89))
       .find((q) => clearPath(q, center, 'bed'));
-    if (!base) return invalid('猫ベッドの周りに通り道を空けてください。', 'bed');
+    if (!base) return invalid(tr('猫ベッドの周りに通り道を空けてください。'), 'bed');
     base.y = 0;
     anchors.set(bedSpot.base, base);
   }
@@ -278,20 +278,20 @@ function loadLayout() {
     if (plan.error) throw Error('Invalid layout');
     installLayout(data, plan);
   } catch {
-    layoutReadError = lastLayout === null ? 'このブラウザでは配置を保存できません。'
-      : '保存した配置を読み込めませんでした。初期配置を表示しています。';
+    layoutReadError = lastLayout === null ? tr('このブラウザでは配置を保存できません。')
+      : tr('保存した配置を読み込めませんでした。初期配置を表示しています。');
   }
 }
 function saveLayout(data, plan) {
   try {
     if (localStorage.getItem(layoutKey) !== lastLayout)
-      return '別のタブで配置が変わりました。再読み込みしてください。';
+      return tr('別のタブで配置が変わりました。再読み込みしてください。');
     const encoded = JSON.stringify(data);
     localStorage.setItem(layoutKey, encoded);
     lastLayout = encoded;
     layoutReadError = '';
   } catch {
-    layoutReadError = '配置はこのページを開いている間だけ有効です。';
+    layoutReadError = tr('配置はこのページを開いている間だけ有効です。');
   }
   installLayout(data, plan);
   return '';

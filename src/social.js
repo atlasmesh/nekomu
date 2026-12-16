@@ -124,14 +124,14 @@ function clearFlock(c) {
 
 function socialLabel(c) {
   if (!c) return null;
-  if (c.foodFight && c.partner) return c.partner.name + 'とおやつを取り合い！';
-  if (c.flock?.kind === 'foodShare') return (c.flock.leader ? c.flock.leader.name + 'と' : '') + '一緒におやつへ';
+  if (c.foodFight && c.partner) return tr('{0}とおやつを取り合い！', displayName(c.partner));
+  if (c.flock?.kind === 'foodShare') return c.flock.leader ? tr('{0}と一緒におやつへ', displayName(c.flock.leader)) : '一緒におやつへ';
   if (c.flock?.kind === 'foodFight') return 'おやつを狙っています';
   if (c.mode === 'eat' && food.visible) {
     const buddy = cats.find((o) => o !== c && o.mode === 'eat');
-    if (buddy) return buddy.name + 'と仲良くもぐもぐ';
+    if (buddy) return tr('{0}と仲良くもぐもぐ', displayName(buddy));
   }
-  if (c.flock?.kind === 'snuggle' && c.flock.leader) return c.flock.leader.name + 'のそばへ';
+  if (c.flock?.kind === 'snuggle' && c.flock.leader) return tr('{0}のそばへ', displayName(c.flock.leader));
   if (c.flock?.kind === 'avoid') return 'ひとりの場所へ';
   if (
     c.snuggleWith &&
@@ -141,7 +141,7 @@ function socialLabel(c) {
     !tucked(c.snuggleWith) &&
     range(c.p, c.snuggleWith.p) < 0.85
   ) {
-    return c.snuggleWith.name + 'と寄り添っています';
+    return tr('{0}と寄り添っています', displayName(c.snuggleWith));
   }
   return null;
 }
