@@ -90,6 +90,7 @@ function strideTick(c, dt, speed) {
   let v = speed / c.size,
     w = ang(c.dir - (c.lastDir ?? c.dir)) / dt;
   c.lastDir = c.dir;
+  if (c.tugStep && !c.tugStep.done) return tugFootfalls(c);
   if (c.flight?.step && c.flight.ready) {
     bedFootfalls(c);
     return;
@@ -392,13 +393,17 @@ function startBedWalk(c, out) {
   act(c, 'stepover', (cycles + 1) * 0.76);
 }
 
-// Evaluate the elliptical edge in bed coordinates. Use the same geometry
+// Evaluate the cushion edge in bed coordinates. Use the same geometry
 // for the approaching foreleg and for the later swing of the hind paw.
 function bedHeight(j, distance, side = 0) {
   const z = j.out ? distance : distance - j.distance;
   const angle = j.dir - bed.rotation.y;
   const x = z * sin(angle) + side * cos(angle);
   const y = z * cos(angle) - side * sin(angle);
+  if (roomFinish === 'tatami') {
+    const edge = hypot(max(0, abs(x) - 0.352), max(0, abs(y) - 0.283));
+    return 0.146 * bed.scale.y * (1 - sm(0, 0.073, edge));
+  }
   const radius = hypot(x, y / 0.84);
   const seam = max(0, 1 - ((radius - 0.349) / 0.084) ** 2);
   const pillow = 0.146 * (1 - sm(0.325, 0.436, radius));

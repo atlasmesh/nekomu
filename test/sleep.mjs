@@ -1,3 +1,70 @@
+// Both an invitation and an autonomous jump should lead to rest on the same seat.
+export function checkFurnitureRest() {
+  cats.length = 1;
+  count(1);
+  const c = selected;
+  const check = (ok, message) => {
+    if (!ok) throw Error(message + ' at ' + t.toFixed(2) + ' (' + c.mode + ')');
+  };
+  function advance(frames) {
+    for (let i = 0; i < frames; i++) {
+      update(1 / 60);
+      pose(c, 1 / 60);
+      check(c.m.every((m) => m.elements.every(Number.isFinite)), 'invalid perch pose');
+    }
+  }
+  function until(done) {
+    for (let i = 0; i < 1200 && !done(); i++) advance(1);
+    check(done(), 'furniture rest stalled');
+  }
+  for (const [seat, guided] of [[spots[0], true], [shelfSpots[1], false], [spots[1], false], [shelfSpots[0], true]]) {
+    seed = 164;
+    c.p.copy(seat.base);
+    c.ground = null;
+    c.dir = c.heading = yaw(c.p, seat.top);
+    c.habit = sleepy;
+    if (guided) doAction(seat.shelf ? 'shelf' : 'sofa', seat);
+    else {
+      latest = -10;
+      check(jumpUp(c, seat), 'autonomous jump refused');
+    }
+    until(() => c.mode === 'perch');
+    advance(60);
+    check(c.perchWatch > 0.75 && c.place === seat, 'skipped the first look around');
+    c.needs.sleep = 1;
+    until(() => c.mode !== 'perch');
+    check(c.mode === 'loaf' || (!seat.shelf && c.mode === 'sideSit'), 'wrong resting pose');
+    advance(90);
+    check(c.loaf + c.sideSit > 0.98 && c.perchWatch < 0.01, 'still standing guard');
+    check(!available(seat) && c.p.equals(seat.top), 'drifted off the seat');
+    check(journalScene(c) === (seat.shelf ? 'shelf' : 'sofa'), 'lost the journal visit');
+    if (guided && !seat.shelf) {
+      doAction('sofa', seat);
+      check(c.mode === 'sideSit', 'tapping the same seat restarted the visit');
+      for (const mode of ['loaf', 'sideSit']) {
+        doAction(mode);
+        advance(90);
+        check(c[mode] > 0.98 && c.place === seat && !c.flight, 'changed seats to switch posture');
+      }
+      doAction('walk', V());
+      until(() => c.flight?.ready);
+      check(c.sideSit < 0.08, 'launched with the hind legs still tucked');
+    } else {
+      if (guided) {
+        doAction('loaf');
+        check(c.mode === 'loaf' && c.place === seat && !c.flight, 'left the shelf to tuck paws');
+      }
+      until(() => c.mode === 'highNap');
+      advance(100);
+      check(!c.sleepPlan.poses && c.sleepPlan.slipAt === Infinity, 'planned a roll off the edge');
+      check(c.curl > 0.98 && c.eyeOpen < 0.03 && c.place === seat && c.p.equals(seat.top), 'did not doze off in place');
+      doAction('walk', V());
+    }
+    until(() => !c.flight && !c.place);
+    check(available(seat) && c.mode === 'walk' && !c.queue, 'lost the command or kept the seat');
+  }
+}
+
 // Runs in the offline rig with the real command handler, gait and poses.
 export function checkSleep() {
   seed = 7;
@@ -142,7 +209,12 @@ export function checkSleepingPoses() {
     for (let i = 0; i < 500; i++) {
       seed = nextSeed(seed);
       const before = seed;
-      const nap = planNap(c, 30, false);
+      const nap = planNap(c, 150, false);
+      if (nap.poses) {
+        const rolls = nap.poses.filter((p) => p.kind === 'sleepBack');
+        check(rolls.length <= 1 && (!rolls.length || rolls[0].length <= 4.2), 'prolonged upside-down nap');
+        check(nap.poses.at(-1).kind === 'sleepSide', 'nap extension would keep paws in the air');
+      }
       if (nap.poses?.[0].kind === 'sleepSide') side++;
       if (nap.poses?.[0].kind === 'sleepBack') back++;
       if (nap.twitches.length) twitch++;
@@ -154,8 +226,10 @@ export function checkSleepingPoses() {
     }
     return { side, back, twitch, slip };
   }
-  const quiet = sample(sleepy), relaxed = sample(laidBack), active = sample(lively);
-  check(quiet.side > 2 * relaxed.side && relaxed.back > 2 * quiet.back, 'missing posture preferences');
+  const calm = sample(ordinary), quiet = sample(sleepy), relaxed = sample(laidBack), active = sample(lively);
+  check(quiet.side > 1.5 * calm.side && relaxed.back > 2 * quiet.back, 'missing posture preferences');
+  for (const sample of [calm, quiet, relaxed, active])
+    check(sample.back < 55 && sample.side > 6 * sample.back, 'belly-up sleep too common');
   check(active.twitch > relaxed.twitch && relaxed.twitch > quiet.twitch, 'missing movement preferences');
   check(active.slip > quiet.slip && active.slip < 125, 'wrong fall frequency');
 
@@ -164,6 +238,7 @@ export function checkSleepingPoses() {
   act(c, 'nap', 24);
   check(!c.sleepPlan.poses, 'stretched into furniture');
   c.p.z = 0;
+  seed = 2; // A restless nap with one turn after stretching out.
   act(c, 'nap', 24);
   advance(132);
   const plan = c.sleepPlan, since = c.since;
@@ -174,13 +249,28 @@ export function checkSleepingPoses() {
   const up = paw(1), down = paw(-1);
   advance(Math.round((plan.twitches[0] + 0.1 - (t - since)) * 60));
   check(paw(1).distanceTo(up) > 0.008 && paw(-1).distanceTo(down) < 0.005, 'wrong paw twitch');
-  advance(Math.round((plan.poses[1].start + 1.3 - (t - since)) * 60));
+  const turn = plan.poses[1];
+  check(turn?.kind === 'sleepBack', 'missing occasional sleeping turn');
+  advance(Math.round((turn.start + 1.3 - (t - since)) * 60));
   check(chest().y < -0.95 && c.eyeOpen < 0.01 && c.head.y < 0.085, 'did not roll in sleep');
+  const end = turn.start + turn.length;
   doAction('sleep');
-  advance(60);
+  advance(6);
   check(c.sleepPlan === plan && c.since === since && chest().y < -0.95, 'repeated sleep rewound the roll');
   status();
   check($('state').textContent === '仰向けでお昼寝', 'wrong sleeping label');
+  advance(Math.round((end + 1.25 - (t - since)) * 60));
+  check(c.timer > 24 && abs(chest().y) < 0.16 && paw(-1).y < 0.032, 'extended the back pose instead of resting on the flank');
+  c.habit = { ...sleepy, sprawl: 0, bellyUp: 1, restless: 0 };
+  act(c, 'nap', 100);
+  const duration = c.sleepPlan.poses[0].length;
+  advance(Math.round((0.85 + 0.3 * duration) * 60));
+  const face = V(0, 1, 0).transformDirection(c.m[39]);
+  const hock = () => V(-0.047, 0.093, -0.149).applyMatrix4(c.m[16]).y;
+  check(hock() < 0.024, 'lower hock in the air');
+  advance(Math.round(0.26 * duration * 60));
+  check(hock() < 0.024 && face.angleTo(V(0, 1, 0).transformDirection(c.m[39])) > 0.2, 'rigid sleeping turn');
+  check(chest().y < -0.95 && c.eyeOpen < 0.01, 'expected brief belly-up rest');
   doAction('walk', V(0, 0, 1));
   advance(1);
   check(chest().y < -0.8, 'interrupted pose snapped upright');

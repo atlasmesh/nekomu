@@ -348,7 +348,7 @@ export function checkRoom() {
   disconnect(watcher);
   watcher.place = null;
   watcher.p.set(0.0, 0, 0.4);
-  act(watcher, 'wait', 5);
+  act(watcher, 'wait', 20); // Keep the watcher available instead of wandering over to the laptop.
   dropper.place = vase.spot;
   dropper.p.copy(vase.spot.top);
   dropper.dir = dropper.heading = yaw(dropper.p, vase.target);

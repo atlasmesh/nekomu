@@ -3,7 +3,6 @@
 // cold days and nights they keep away from the chilly glass and curl up
 // tighter. Only autonomous choices change; buttons still do what they say.
 const climate = { off: false };
-const pane = { left: -2.58, right: 0.58, bottom: 0.134, top: 2.46, z: -2.84 };
 const sunRay = V();
 
 // A soft bias at both crossings of the horizon, and full nocturnal drive
@@ -24,13 +23,22 @@ function coldNow() {
 // Test only fixed shadow casters between the walkable floor and the pane.
 // A wall or shelf hidden for the camera should still block the sun.
 const shadeRay = new T.Raycaster(), shadeHits = [], shadeMeshes = [];
-room.updateMatrixWorld(true);
-room.traverse((obj) => {
-  if (!obj.isMesh || !obj.castShadow) return;
-  const bounds = new T.Box3().setFromObject(obj);
-  if (bounds.max.y > 0.05 && bounds.min.z < 1.9 && bounds.min.x < 2.3 && bounds.max.x > -2.6)
-    shadeMeshes.push(obj);
-});
+function refreshShade() {
+  shadeMeshes.length = 0;
+  room.updateMatrixWorld(true);
+  room.traverse((obj) => {
+    if (!obj.isMesh || !obj.castShadow) return;
+    for (let p = obj; p !== room; p = p.parent) if (p.userData.inactive) return;
+    if (roomFinish === 'garden') {
+      shadeMeshes.push(obj);
+      return;
+    }
+    const bounds = new T.Box3().setFromObject(obj);
+    if (bounds.max.y > 0.05 && bounds.min.z < roomSize.front - 0.9 &&
+        bounds.min.x < roomSize.right - 1 && bounds.max.x > hallX + 0.7) shadeMeshes.push(obj);
+  });
+}
+refreshShade();
 function inShadow(p, height, d, distance) {
   shadeRay.ray.origin.set(p.x, height, p.z);
   shadeRay.ray.direction.copy(d);
@@ -42,6 +50,10 @@ function inShadow(p, height, d, distance) {
 function sunny(p, height = 0.05) {
   if (outside.patchLight < 0.25) return false;
   const d = skyDir(outside.sunEl, outside.sunAz, sunRay);
+  if (roomFinish === 'garden') {
+    d.z *= -1;
+    return onLawn(p) && outside.rain < 0.13 && d.y > 0.04 && !inShadow(p, height, d, 3.2 / d.y);
+  }
   if (d.y < 0.04 || d.z > -0.05) return false;
   const k = (pane.z - p.z) / d.z,
     x = p.x + d.x * k,
@@ -51,6 +63,7 @@ function sunny(p, height = 0.05) {
 }
 // The chill a cat feels close to the glass, softened by direct sun.
 function windowChill(p) {
+  if (roomFinish === 'garden') return 0;
   const across = max(pane.left - p.x, p.x - pane.right, 0),
     near = sm(1.5, 0.4, p.z - pane.z) * sm(1.1, 0.3, across);
   return coldNow() * near * (sunny(p) ? 0.25 : 1);
@@ -61,6 +74,7 @@ function sunAppeal() {
 }
 // The nearest free floor point inside the patch of sunlight.
 function findSunSpot(c) {
+  if (roomFinish === 'garden') return gardenSpot(c, false);
   const d = skyDir(outside.sunEl, outside.sunAz, sunRay);
   if (d.y < 0.06 || d.z > -0.1) return null;
   let best = null,
@@ -122,7 +136,7 @@ function avoidChill(c) {
   }
   return false;
 }
-// Odds of lying belly up, scaled for warmth: rare in the cold, likely in sun.
+// Odds of rolling around, scaled for warmth: rare in the cold, likely in sun.
 function rollOdds(c) {
   if (climate.off) return c.habit.roll;
   if (sunny(c.p)) return min(0.9, c.habit.roll + 0.25);
@@ -131,6 +145,13 @@ function rollOdds(c) {
 // Hooks from behavior.js.
 function climateRelax(c) {
   if (climate.off) return false;
+  if (c.toCover) {
+    c.toCover = false;
+    if (roomFinish === 'garden' && !onLawn(c.p) && outside.rain >= 0.13 && autonomousAllowed(c)) {
+      act(c, 'loaf', rn(14, 32));
+      return true;
+    }
+  }
   if (c.toSun) {
     c.toSun = false;
     if (sunny(c.p) && autonomousAllowed(c)) {
@@ -209,16 +230,19 @@ function wakeForDarkProwl() {
 function climateNext(c) {
   if (climate.off) return false;
   if (thunderNext(c)) return true;
+  if (roomFinish === 'garden' && seekCover(c)) return true;
   if (darkProwlNext(c)) return true;
   if (c.followSun) {
     c.followSun = false;
     if (seekSun(c, 4)) return true;
   }
-  return seekSun(c, 0.15) || considerWindow(c);
+  return seekSun(c, roomFinish === 'garden' ? 0.62 : 0.15) || considerWindow(c);
 }
 function climateTick(c, dt) {
   if (climate.off) return;
   thunderTick(c, dt);
+  if (c.toCover && (roomFinish !== 'garden' || !autonomousAllowed(c))) c.toCover = false;
+  if (roomFinish === 'garden' && outside.rain >= 0.13 && t - c.since > 0.65) seekCover(c);
   // A command from the player overrides any plan made for the weather.
   if (!autonomousAllowed(c)) c.toSun = c.warmSeek = c.basking = c.prowl = false;
   if (c.prowl && (c.mode !== 'walk' || !outside.darkMode)) c.prowl = false;
@@ -241,6 +265,9 @@ function climateLabel(c) {
   const m = c.mode;
   if (m === 'flee' && c.thunder) return c.thunder.darts ? '慌てて逃げています' : '物陰に逃げ込みます';
   if (m === 'boxwalk' && c.thunder) return '箱に逃げ込みます';
+  if (c.toCover) return '縁側へ急いでいます';
+  if (roomFinish === 'garden' && outside.rain >= 0.13 && !onLawn(c.p) && m === 'loaf')
+    return '縁側で雨宿り';
   if (m === 'windowWalk') return '窓辺へ向かっています';
   if (m === 'windowWatch') return windowLabel(c);
   if (m === 'walk' && c.creep) return 'そろりそろり';
@@ -250,7 +277,7 @@ function climateLabel(c) {
     if (m === 'sprint') return '暗闇で大運動会！';
     if (m === 'knock') return '暗闇でこっそりいたずら中';
     if (m === 'stalk') return '暗闇で獲物を狙っています';
-    if (m === 'climb' && c.reserved?.shelf) return '暗闇で本棚を狙っています';
+    if (m === 'climb' && c.reserved?.shelf) return tr('暗闇で{0}を狙っています', tr(shelfName()));
     if (m === 'perch' || m === 'climbStep') return '暗闇の高みから監視中';
     if (m === 'boxin' || m === 'boxsleep') return '暗闇の箱に潜んでいます';
     if (m === 'pursue' || (m === 'flee' && !c.thunder)) return '暗闇で追いかけっこ';
@@ -282,7 +309,8 @@ function canBolt(c) {
 function hidingPlace(c) {
   const box = dens.filter((d) => !d.owner).sort((a, b) => range(c.p, a.base) - range(c.p, b.base))[0];
   if (box && range(c.p, box.base) < 3 && rand() < 0.6) return box;
-  const corners = [V(-2.2, 0, 1.75), V(2.1, 0, 1.6), V(-2.2, 0, -0.4), V(2.1, 0, 0.2), V(-0.9, 0, 1.75)];
+  const far = roomSize.front - 1.05, side = roomSize.right - 1.2;
+  const corners = [V(-2.2, 0, far), V(side, 0, far - 0.15), V(-2.2, 0, -0.4), V(side, 0, 0.2), V(-0.9, 0, far)];
   let best = null,
     score = -1e9;
   for (const q of corners) {

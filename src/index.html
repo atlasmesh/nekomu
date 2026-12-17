@@ -8,7 +8,7 @@
       /* STYLES */
     </style>
   </head>
-  <body>
+  <body class="compact-top compact-bottom">
     <canvas id="world" aria-label="猫たちが暮らす部屋"></canvas>
     <header class="glass">
       <button id="prev" aria-label="前の猫">‹</button>
@@ -39,15 +39,13 @@
     </header>
     <section class="glass bar">
       <div class="toggle">
-        <button id="all">全体</button><button id="one">追尾</button><button id="demo">動きを見る</button>
+        <button id="all">全体</button><button id="one">追尾</button>
       </div>
-      <span class="divide"></span><button id="minus" aria-label="1匹減らす">−</button
-      ><input type="range" id="amount" min="1" max="100" value="5" aria-label="猫の数" /><button
-        id="plus"
-        aria-label="1匹増やす"
-      >
-        ＋</button
-      ><output id="number">5匹</output>
+      <div id="catCount" role="group" aria-label="猫の数">
+        <button id="minus" aria-label="1匹減らす" title="1匹減らす（長押しで連続）">−</button>
+        <output id="number">5匹</output>
+        <button id="plus" aria-label="1匹増やす" title="1匹増やす（長押しで連続）">＋</button>
+      </div>
       <span id="traffic" hidden></span>
     </section>
     <canvas id="track" class="inReview" hidden aria-hidden="true"></canvas>
@@ -58,12 +56,25 @@
     </div>
     <div class="inReview glass" id="reviewTop">
       <button id="leaveReview" title="部屋に戻る（Esc）">‹　部屋に戻る</button>
+      <select id="reviewCat" aria-label="観察する猫" title="観察する猫を選ぶ"></select>
       <div class="modes">
-        <button data-pass="up">飛び乗り</button><button data-pass="down">飛び降り</button
-        ><button data-pass="hop">幅跳び</button><button id="passTab">すれ違い</button>
-        <button id="soloTab">しぐさ</button>
+        <button id="jumpTab" aria-controls="jumpModes">ジャンプ</button>
+        <button id="passTab" aria-controls="passModes">すれ違い</button>
+        <button id="soloTab" aria-controls="soloModes">しぐさ</button>
+        <button aria-controls="restModes">休む</button>
+        <button aria-controls="dailyModes">日常</button>
+        <button aria-controls="playModes">遊ぶ</button>
+        <button aria-controls="reactionModes">反応</button>
+        <button aria-controls="pairModes">2匹</button>
+      </div>
+      <div id="jumpModes" hidden>
+        <button data-pass="up">飛び乗り</button><button data-pass="down">飛び降り</button>
+        <button data-pass="hop">幅跳び</button>
+        <button data-pass="tower">タワー</button><button data-pass="steps">階段下り</button>
+        <button data-pass="bed">ベッド</button>
       </div>
       <div id="passModes" hidden>
+        <select id="reviewPartner" aria-label="相手の猫" title="相手の猫を選ぶ"></select>
         <button data-pass="head">正面</button><button data-pass="offset">少しずれて</button
         ><button data-pass="cross">横切り</button><button data-pass="slant">斜め</button
         ><button data-pass="park">立ち止まり</button>
@@ -73,7 +84,49 @@
         <button data-pass="gait">歩く・走る</button>
         <button data-pass="wash">前足をなめる</button><button data-pass="scratch">背中をかく</button>
       </div>
+      <div id="restModes" hidden>
+        <button data-pass="sit">座る</button><button data-pass="loaf">香箱座り</button>
+        <button data-pass="sideSit">片寄せ</button><button data-pass="listen">聞き耳</button>
+        <button data-pass="roll">ごろごろ</button><button data-pass="nap">昼寝</button>
+        <button data-pass="hug">抱っこ寝</button>
+        <button data-pass="stretch">伸び</button>
+      </div>
+      <div id="dailyModes" hidden>
+        <button data-pass="tail">しっぽ</button><button data-pass="stare">見上げる</button>
+        <button data-pass="flehmen">フレーメン</button><button data-pass="eat">おやつ</button>
+        <button data-pass="drink">ミルク</button><button data-pass="box">箱の出入り</button>
+        <button data-pass="claw">爪とぎ</button>
+        <button data-pass="litter">トイレ</button>
+      </div>
+      <div id="playModes" hidden>
+        <button data-pass="ball">ボール</button><button data-pass="mouse">ネズミ</button>
+        <button data-pass="punch">バネ遊び</button><button data-pass="flick">羽根を追う</button>
+        <button data-pass="carry">ぬいぐるみ</button>
+        <button data-pass="wand">頬ずり</button>
+        <button data-pass="knock">前足で落とす</button><button data-pass="bump">肩で押す</button>
+      </div>
+      <div id="reactionModes" hidden>
+        <button data-pass="pet">なでる</button>
+        <button data-pass="rub">呼ぶ・すりすり</button><button data-pass="bird">小鳥を追う</button>
+        <button data-pass="rain">雨粒に触る</button><button data-pass="thunder">雷に驚く</button>
+      </div>
+      <div id="pairModes" hidden>
+        <select id="reviewTarget" aria-label="ちょっかいを出す場所" title="ちょっかいを出す場所" hidden>
+          <option value="paw">前足</option><option value="hind">後ろ足</option>
+          <option value="rump">お尻</option><option value="body">胴</option>
+          <option value="head">頭</option><option value="face">ほっぺ</option>
+        </select>
+        <button data-pass="groom">毛づくろい</button><button data-pass="snuggle">添い寝</button>
+        <button data-pass="tease">ちょっかい</button><button data-pass="spat">しつこいちょっかい</button>
+        <button data-pass="burst">連打して逃げる</button><button data-pass="tiptoe">逃げ腰でつつく</button>
+        <button data-pass="pursue">追いっこ</button>
+        <button data-pass="tug">引っ張り合い</button>
+        <button data-pass="spar">猫パンチ</button><button data-pass="wrestle">取っ組み合い</button>
+      </div>
       <button id="overhead">真上に戻す</button>
+      <button id="hideReview" title="操作を隠す（H）" aria-label="操作を隠す" aria-keyshortcuts="H">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#collapseIcon"/></svg>
+      </button>
     </div>
     <div class="inReview glass" id="reviewBar">
       <div class="reviewLine">
@@ -99,7 +152,6 @@
     <i id="pin"></i>
     <div id="toast" hidden></div>
     <aside>
-      <button class="glass" id="rate" title="再生速度" aria-label="再生速度">1×</button>
       <button class="glass" id="pause" title="一時停止" aria-label="一時停止">
         <svg viewBox="0 0 24 24">
           <path class="stop" d="M8 5v14m8-14v14" stroke-width="3.6" />
@@ -122,6 +174,11 @@
       <button class="glass" id="full" title="全画面" aria-label="全画面">
         <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" /></svg>
       </button>
+      <button class="glass" id="decorate" title="模様替え" aria-label="模様替え" aria-haspopup="dialog" aria-controls="layoutEditor">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path id="sofaIcon" d="M5 11V7q0-3 3-3h8q3 0 3 3v4M5 20v-2m14 2v-2M4 10a2 2 0 0 0-2 2v4q0 2 2 2h16q2 0 2-2v-4a2 2 0 0 0-4 0v2H6v-2a2 2 0 0 0-2-2Z"/>
+        </svg>
+      </button>
       <button class="glass" id="settings" title="システム設定" aria-label="システム設定" aria-haspopup="dialog" aria-controls="settingsDialog">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M10 2h4l.6 2.5 2 .9 2.2-1.3 2.9 3-1.2 2.2.8 2 2.2.6v.2l-2.2.6-.8 2 1.2 2.2-2.9 3-2.2-1.3-2 .9L14 22h-4l-.6-2.5-2-.9-2.2 1.3-2.9-3 1.2-2.2-.8-2-2.2-.6v-.2l2.2-.6.8-2-1.2-2.2 2.9-3 2.2 1.3 2-.9Z"/>
@@ -133,16 +190,12 @@
           <path d="M7.6 7.8C8 2 17 2 17 7.6c0 4.1-5 3.7-5 7M12 19v.2" stroke-width="2.9" />
         </svg>
       </button>
+      <button class="glass" id="toggleUI" title="上の操作を開く（長押しで全操作を隠す）" aria-label="上の操作を開く" aria-expanded="false" aria-controls="catCount decorate settings home full help">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path id="collapseIcon" d="m9 5 7 7-7 7" stroke-width="2.2"/>
+        </svg>
+      </button>
     </aside>
-    <button class="glass" id="decorate" aria-haspopup="dialog" aria-controls="layoutEditor">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11V7q0-3 3-3h8q3 0 3 3v4M5 20v-2m14 2v-2M4 10a2 2 0 0 0-2 2v4q0 2 2 2h16q2 0 2-2v-4a2 2 0 0 0-4 0v2H6v-2a2 2 0 0 0-2-2Z"/></svg>
-      模様替え
-    </button>
-    <a class="glass notesLink" href="./notes/" title="研究ノートと比較動画">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 6Q8 3 2 5v14q5-2 10 1 5-3 10-1V5q-6-2-10 1v14M5 9q2-1 4 0M5 12q2-1 4 0"/>
-      </svg>研究ノート
-    </a>
     <section id="extras" class="glass" aria-label="部屋での遊びとしぐさ">
       <details name="extras">
         <summary>
@@ -190,6 +243,14 @@
             <button id="clawSofa" data-claw="sofa">ソファ</button>
             <button id="clawCushion" data-claw="cushion">クッション</button>
           </div>
+          <section id="shojiOptions" hidden>
+            <strong>障子でいたずら</strong>
+            <div>
+              <button data-shoji="climb">よじ登る</button>
+              <button data-shoji="jump">跳びつく</button>
+              <button data-shoji="punch">次々に穴を開ける</button>
+            </div>
+          </section>
           <strong id="activityLabel">部屋の猫の活動量</strong>
           <div id="activity" role="group" aria-labelledby="activityLabel">
             <button data-activity="normal" aria-pressed="true">標準</button>
@@ -268,22 +329,22 @@
         </div>
       </details>
     </section>
-    <nav class="glass">
-      <button id="call" data-mode="call">
+    <nav class="glass" aria-label="猫と遊ぶ">
+      <button id="call" class="primary" data-mode="call">
         <svg viewBox="0 0 24 24">
           <path
             d="M12 4a6 6 0 00-6 6c0 4-2.5 5-2.5 6.5h17C20.5 15 18 14 18 10a6 6 0 00-6-6zM10 20q2 3 4 0M12 2v2M4 4L2 7m18-3 2 3"
           /></svg
         >呼ぶ
       </button>
-      <button id="pet" data-mode="pet">
+      <button id="pet" class="primary" data-mode="pet">
         <svg viewBox="0 0 24 24">
           <path
             d="M2 13h4l2-2h5a2 2 0 010 4h-3 5l5-3q3-.8 2 2l-8 6H8l-3-2H2M12 8.4C3.2 3 10 0 12 3.4 15 0 21 3 12 8.4Z"
           /></svg
         >なでる
       </button>
-      <button id="ball" data-mode="stalk chase bat">
+      <button id="ball" class="primary" data-mode="stalk chase bat">
         <svg viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="9.6" />
           <path d="M4 7q7 3 13-3M3 11q12 4 17-4M7 20q3-8 14-8M12 21q1-5 9-6M3 14l5 2" /></svg
@@ -303,7 +364,7 @@
           <path stroke-width="2.5" d="M9 8.5h.1m5.8 0h.1" /></svg
         >猫パンチ
       </button>
-      <button id="feed" data-mode="snack eat">
+      <button id="feed" class="primary" data-mode="snack eat">
         <svg viewBox="0 0 24 24">
           <path
             d="M3 12h18l-2 7a2 2 0 01-2 1H7a2 2 0 01-2-1zM5 12a4 4 0 014-5 4 4 0 017 0 4 4 0 013 5M2 12h20M10 16h4"
@@ -326,7 +387,7 @@
         <svg viewBox="0 0 24 24">
           <path d="M3 19h5m-5 0q5-3 6-7l3-5q2-3 5 1l3 10m-6-9 1 9h2M8 14q2 4 7 2M17 8q6 0 4-6" /></svg
         ><span>伸び</span></button
-      ><button id="sleep" data-mode="napCircle nap highNap boxsleep plushNap">
+      ><button id="sleep" class="primary" data-mode="napCircle nap highNap boxsleep plushNap">
         <svg viewBox="0 0 24 24"><path d="M16 14q-7 1-8-7a8 8 0 1 0 11 10M14 4h6l-6 6h6" /></svg
         ><span>眠る</span></button
       ><button id="box" data-mode="boxwalk boxin boxsleep boxout">
@@ -354,12 +415,18 @@
           <path d="M4 11a8 8 0 0114-4l2 3m0-6v6h-6M20 14a8 8 0 01-14 3l-2-3m0 6v-6h6" /></svg
         ><span>追いっこ</span>
       </button>
+      <button id="more" aria-expanded="false" aria-controls="extras mouse punch milk jump sprint stretch box wash scratch groom spar pursue" title="遊びとしぐさをもっと表示">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#collapseIcon"/></svg>
+        <span>もっと</span>
+      </button>
     </nav>
     <span id="heart">♥</span>
     <dialog id="layoutEditor" aria-labelledby="layoutTitle" aria-describedby="layoutGuide">
       <div class="layoutTop">
         <h2 id="layoutTitle">模様替え</h2>
         <p id="layoutGuide">家具をドラッグするか、選んでから置きたい床をタップします。</p>
+        <div id="roomSizes" role="group" aria-label="部屋の広さ"></div>
+        <div id="roomFinishes" role="group" aria-label="内装と庭"></div>
       </div>
       <div class="layoutBody">
         <div class="planFrame">
@@ -372,6 +439,22 @@
           </div>
         </div>
         <div class="layoutTools">
+          <div id="layoutModes" role="group" aria-label="模様替えの操作">
+            <button id="placeMode" aria-pressed="true">家具の配置</button>
+            <button id="styleMode" aria-pressed="false">種類と色</button>
+          </div>
+          <div id="styleOptions" hidden>
+            <div id="sofaPalette" role="group" aria-label="ソファの色">
+              <label for="sofaColor">ソファの色</label>
+              <div id="sofaSwatches"></div>
+              <input id="sofaColor" type="color" value="#66857b" title="好きな色を選ぶ">
+            </div>
+            <label>棚の種類<select id="shelfType"></select></label>
+            <label>敷物と小物<select id="matType"></select></label>
+            <label>棚の素材<select id="shelfMaterial"></select></label>
+            <label><span id="floorMaterialTitle">床の素材</span><select id="floorMaterial"></select></label>
+            <button id="resetLook">種類と色を初期設定に戻す</button>
+          </div>
           <div class="layoutSelection">
             <strong id="pieceTitle"></strong>
             <select id="pieceSelect" aria-label="移動する家具"></select>
@@ -524,13 +607,17 @@
       <div class="guideTabs" role="tablist" aria-label="遊び方の項目">
         <button role="tab" id="basicTab" aria-selected="true" aria-controls="basicGuide" autofocus>基本の操作</button>
         <button role="tab" id="playTab" aria-selected="false" aria-controls="playGuide" tabindex="-1">猫と遊ぶ</button>
-        <button role="tab" id="watchTab" aria-selected="false" aria-controls="watchGuide" tabindex="-1">動きを見る</button>
+        <button role="tab" id="watchTab" aria-selected="false" aria-controls="watchGuide" tabindex="-1">観察のコツ</button>
       </div>
       <section role="tabpanel" id="basicGuide" aria-labelledby="basicTab" tabindex="0">
         <dl>
           <div>
+            <dt><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#collapseIcon"/></svg>操作の表示</dt>
+            <dd>右上の「‹」「›」で猫の数や模様替えを、下の「もっと」「たたむ」で遊びとしぐさを開閉します。右上の「‹」「›」を長押しするか <kbd>H</kbd> ですべて隠し、右上の「‹」で元に戻せます。</dd>
+          </div>
+          <div>
             <dt><svg viewBox="0 0 24 24"><path d="M3 13 4 4l5 3q3-1 6 0l5-3 1 9q0 7-9 7t-9-7Zm5-1v1m8-1v1m-5 2h2"/></svg>猫を選ぶ</dt>
-            <dd>猫をタップするか左上の矢印で選びます。最初は5匹。上のスライダーで1〜100匹に変えると、左の壁の小さなドアから出入りします。</dd>
+            <dd>猫をタップするか左上の矢印で選びます。上の「−」「＋」で1〜100匹に変えると、左の壁の小さなドアから出入りします。長押しで続けて増減できます。</dd>
           </div>
           <div>
             <dt><svg viewBox="0 0 24 24"><path d="M4 16 16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4"/></svg>うちの猫</dt>
@@ -545,40 +632,42 @@
             <dd>床やソファの座面をタップすると、選んだ猫がそこへ向かいます。<kbd>矢印</kbd> または <kbd>WASD</kbd> で歩き、<kbd>Shift</kbd> を押しながら移動すると走ります。</dd>
           </div>
           <div>
-            <dt><svg viewBox="0 0 24 24"><path d="M5 11V7q0-3 3-3h8q3 0 3 3v4M5 20v-2m14 2v-2M4 10a2 2 0 0 0-2 2v4q0 2 2 2h16q2 0 2-2v-4a2 2 0 0 0-4 0v2H6v-2a2 2 0 0 0-2-2Z"/></svg>模様替え</dt>
-            <dd>家具をドラッグするか、一覧から選んで床をタップ。「回転」で向きを変えられます。点線の丸は猫が出入りする場所です。「配置を保存」で今のブラウザーに残ります。</dd>
+            <dt><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#sofaIcon"/></svg>模様替え</dt>
+            <dd>右上のソファのボタンで広さと「板張り」「絨毯」「和室」「庭」を選べます。「家具の配置」で家具をドラッグするか、一覧から選んで床をタップ。「回転」で向きを変えられます。点線の丸は猫が出入りする場所です。「種類と色」ではソファの色や棚と床の素材を選べます。棚と敷物の種類は室内と庭で別々に選び、「配置を保存」でこのブラウザーに残せます。</dd>
           </div>
           <div>
             <dt><svg viewBox="0 0 24 24"><path d="M5 7h3l2-3h4l2 3h3q2 0 2 2v9q0 2-2 2H5q-2 0-2-2V9q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>視点を変える</dt>
             <dd>ドラッグで見回し、ホイールやピンチで拡大・縮小。<kbd>V</kbd> で全体と追尾を切り替えます。</dd>
           </div>
           <div>
-            <dt><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg>再生速度</dt>
-            <dd>右上の「1×」を押すと、0.5倍、0.25倍、等速の順に変わります。隣のボタンで一時停止・再開できます。</dd>
+            <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14m8-14v14" stroke-width="3.6"/></svg>一時停止</dt>
+            <dd>右上の一時停止ボタンで部屋の時間を止めます。もう一度押すと動き出します。</dd>
           </div>
         </dl>
       </section>
       <section role="tabpanel" id="playGuide" aria-labelledby="playTab" tabindex="0" hidden>
         <dl>
+          <div><dt>敷物と小物</dt><dd>ピクニックの敷物やお昼寝マットをタップすると、猫が上に座りに来ます。パソコンをタップすると、キーボードの上に陣取ります。</dd></div>
           <div><dt>おもちゃ</dt><dd>「ボール」「ネズミ」「猫パンチ」のおもちゃは部屋の空からふんわり降ってきて、気づいた猫が自分から遊びに行きます。「猫パンチ」では最初に出す前足を見比べてみてください。</dd></div>
           <div><dt>ぬいぐるみ</dt><dd>「おもちゃ」で選ぶと、部屋のどこかに空から降ってきます。気づいた猫が口にくわえて運んだり、ほかの猫と引っぱり合ったり。破れたら、どちらが何を持っていくか見てみましょう。お気に入り以外のぬいぐるみや切れ端は、手放すとしばらくして光に包まれて消えます。</dd></div>
           <div><dt>抱っこ寝</dt><dd>同じ種類を続けて2回くわえるか、くわえているときに「眠る」を押すと、その子のお気に入りに。目が覚めても部屋に残り、あとで自分から探しに行くことがあります。ハートのついたボタンを押すと、探してきて抱いたまま眠ります。</dd></div>
           <div><dt>猫じゃらし</dt><dd>「おもちゃ」の「頬をなでる」で羽根にすり寄ります。「猫パンチ」を選んで追尾中にドラッグすると、羽根を動かせます。</dd></div>
           <div><dt>棚・タワー</dt><dd>猫タワーや壁の階段は、行きたい段をタップ。途中の段ではひと休みします。メニューから選ぶと一番上まで登り、もう一度選ぶと空いていれば一段ずつ降ります。<kbd>J</kbd> で床へ直接ジャンプ。</dd></div>
-          <div><dt>本棚の小物</dt><dd>小物をタップすると猫パンチで落とします。花瓶は猫パンチや体当たりで落とせますが、落ちても割れずに横倒しになり、こぼれた水を別の猫がぺろぺろ舐めに来ます。近くに猫がいると当たって痛そうにすることも。落ちた鉢植え・花瓶・写真立ては、数分待つと光に包まれて元に戻ります。</dd></div>
+          <div><dt>棚の小物</dt><dd>小物をタップすると猫パンチで落とします。花瓶は猫パンチや体当たりで落とせますが、落ちても割れずに横倒しになり、こぼれた水を別の猫がぺろぺろ舐めに来ます。近くに猫がいると当たって痛そうにすることも。落ちた鉢植え・花瓶・写真立ては、数分待つと光に包まれて元に戻ります。</dd></div>
           <div><dt>おやつ・ミルク</dt><dd>「おやつ」や「ミルク」は部屋の空いた場所へそっと置かれ、気づいた猫が自分から食べたりぺろぺろ飲んだりします。近くにいる仲良しの猫が一緒に飲みに来ることもあります。</dd></div>
-          <div><dt>箱・ベッド</dt><dd>「箱に入る」か空の箱をタップすると、中でお昼寝。赤いベッドをタップするか <kbd>B</kbd> を押すと、縁をまたぎます。</dd></div>
+          <div><dt>箱・ベッド</dt><dd>「箱に入る」か空の箱をタップすると、中でお昼寝。赤いベッド（和室では藍色の座布団）をタップするか <kbd>B</kbd> を押すと、そこへ歩いてひと休みします。</dd></div>
           <div><dt>眠る</dt><dd>床では小さく回ってから、丸まったり、横向きに伸びたり、仰向けになったり。寝返りを打つ子もいます。箱や家具の上ではその場で丸くなります。</dd></div>
           <div><dt>窓の外・消灯</dt><dd>「窓辺で眺める」で、昼は小鳥を、雨の日はガラスを伝う雨粒を目で追います。「早回し」では日差しが動き、日付が進むと月が満ち欠けします。強い稲光にはまばたき、雷鳴で物陰へ走る子やうずくまる子がいます。「消灯（まっくら）」（または <kbd>L</kbd> キー）でほぼ真っ暗にすると、暗闇で暗躍する猫や、こちらを向いた瞬間に光る眼が見えます。</dd></div>
           <div><dt>くつろぐ</dt><dd>「聞き耳」では耳が顔より先に動きます。「ごろごろ」では寝返りの合間に前足を伸ばします。「ご機嫌な尾」では尾の先に注目。「部屋の猫の活動量」を下げると、みんなのお昼寝の時間が増えます。</dd></div>
           <div><dt>爪とぎ</dt><dd>「くつろぐ」から場所を選べます。猫タワーの柱ならいくら研いでも大丈夫。床や壁に爪跡が残ったり、ソファやクッションから綿が飛び出したりしても、数分後に魔法で直ります。</dd></div>
+          <div><dt>障子でいたずら</dt><dd>和室で障子紙をタップ。下のほうなら次々に穴を開け、中ほどならよじ登り、高いところには跳びつきます。「くつろぐ」からも選べます。破れた紙はしばらくすると魔法で元どおり。</dd></div>
           <div><dt>お手入れ</dt><dd><kbd>G</kbd> で前足をなめ、<kbd>K</kbd> で背中をかきます。「毛づくろい」では近くの猫の毛をなめます。</dd></div>
           <div><dt>猫同士の遊び</dt><dd>2匹以上で「威嚇」や「追いっこ」ができます。休んでいる猫を誘うと、そのまま寝転んで前足で追い払うこともあります。</dd></div>
         </dl>
       </section>
       <section role="tabpanel" id="watchGuide" aria-labelledby="watchTab" tabindex="0" hidden>
         <dl>
-          <div><dt>動きを選ぶ</dt><dd>部屋の上にある「動きを見る」で、ジャンプやすれ違いをスロー再生。「しぐさ」では方向転換やお手入れも観察できます。</dd></div>
+          <div><dt>動きを選ぶ</dt><dd>下の「動きを見る」で、ジャンプやしぐさ、昼寝、食事、遊びをスロー再生。上の名前から猫を切り替えられます。「すれ違い」と「2匹」では相手も選べます。</dd></div>
           <div><dt>コマ送り</dt><dd>スライダーか <kbd>←</kbd> <kbd>→</kbd> で前後のコマへ。画面をタップするか <kbd>Space</kbd> で再生・一時停止します。</dd></div>
           <div><dt>肩・腰と足跡</dt><dd>チェックで目印を切り替えます。「振り向く」「角を曲がる」では足跡も表示できます。緑は前足、赤は後ろ足です。</dd></div>
           <div><dt>後ろ足の骨格</dt><dd>股関節から膝、飛節、足先までを線で結びます。黄色い点が膝、水色の点が飛節です。ドラッグで観察する角度を変えられます。</dd></div>
@@ -587,7 +676,11 @@
       </section>
       <footer class="guideFoot">
         <div class="guideLinks">
-          <a class="notesLink" href="./notes/" target="_blank" rel="noopener noreferrer">研究ノートと比較動画</a>
+          <button id="demo">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4 20 12 6 20Z" fill="currentColor"/></svg>
+            動きを見る
+          </button>
+          <a class="notesLink" href="./notes/" title="研究ノートと比較動画" target="_blank" rel="noopener noreferrer">研究ノート</a>
           <a href="https://github.com/espresso3389/nekomu" target="_blank" rel="noopener noreferrer">GitHub</a>
         </div>
         <div id="buildInfo">

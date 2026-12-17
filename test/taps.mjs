@@ -36,6 +36,20 @@ export async function checkFurnitureTaps(browser) {
 
     // Work around the bed, cross the room, then leave both narrow corridors.
     await page.evaluate(() => window.lookDown());
+    // The hidden corners of a square cushion must not steal a floor tap
+    // beside the round bed. Check the same point with the cushion in place.
+    await tap('corner');
+    assert.equal(await page.evaluate(() => window.catMode()), 'walk');
+    await page.evaluate(() => window.showFinish('tatami'));
+    await tap('corner');
+    assert.equal(await page.evaluate(() => window.catMode()), 'bedwalk');
+    for (const item of ['picnic', 'blanket', 'laptop']) {
+      await page.evaluate((item) => window.showFinish(item === 'laptop' ? 'wood' : 'garden', item), item);
+      await tap('mat');
+      await page.evaluate(() => window.sitOnMat());
+      await tap('middle');
+      await page.evaluate(() => window.walkTo('middle'));
+    }
     for (const name of ['flap', 'behindBed', 'bySofa', 'byPot', 'byWall', 'glass', 'middle']) {
       await tap(name);
       await page.evaluate((name) => window.walkTo(name), name);
@@ -87,12 +101,26 @@ function setup() {
   }
   window.waitForJump = () => until(() => cat.mode === 'air' && cat.reserved === platforms[0]);
   const pace = cat.nature;
+  window.catMode = () => cat.mode;
+  window.showFinish = (finish, item) => {
+    if (item) roomLook[matKey(finish)] = item;
+    applyFinish(finish);
+    window.resizeView();
+  };
+  window.sitOnMat = () => {
+    if (cat.mode !== 'interferewalk' || workArea.owner !== cat) throw Error('missed mat');
+    until(() => cat.mode === 'interfere' && t - cat.since >= 0.6);
+    if (range(cat.p, workArea.sitPoint) > 0.02 || Math.abs(cat.p.y - workArea.sitY) > 0.001)
+      throw Error('cat did not settle on mat');
+  };
   window.lookDown = () => {
     wideAngle = 0;
     wideElev = 1.48;
     wideZoom = 1.29;
     resetView = true;
     cat.nature = 0.8;
+    targets.corner = { top: bed.localToWorld(V(0.36, 0.14, 0.28)) };
+    targets.mat = { top: workArea.sitPoint };
     for (const [name, x, z] of [
       ['flap', -2.91, -2.38], ['behindBed', -1.74, 2.39], ['bySofa', 2.89, -1.30],
       ['byPot', 2.39, 2.39], ['byWall', 2.89, 1.44], ['glass', -0.95, -2.35], ['middle', 0, 0],

@@ -364,7 +364,22 @@ nav button.on svg {
   align-items: center;
   flex-wrap: wrap;
 }
-.guideLinks { gap: 2px 20px }
+.guideLinks { gap: 4px 18px }
+#demo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 22px;
+  background: #f2e1cb;
+  color: #733817;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#demo svg { width: 14px; height: 14px }
+#demo:hover { background: #e8bf96 }
 .guideLinks a {
   font-weight: 700;
   font-size: 14px;
@@ -403,6 +418,11 @@ nav button.on svg {
   .guideLinks { grid-column: 1 / -1; gap: 14px }
   #buildInfo { font-size: 12px; max-width: 200px; gap: 2px 4px }
   #close { grid-row: 2; padding: 0 14px; font-size: 14px }
+}
+@media (max-width: 400px) {
+  .guideLinks { gap: 6px; justify-content: space-between }
+  .guideLinks a, #demo { font-size: 12px }
+  #demo { padding: 0 9px }
 }
 @media (max-height: 510px) {
   .guideHead { padding-block: 10px }
@@ -481,7 +501,7 @@ nav button.on svg {
   top: 25px;
   transform: translateX(-50%);
   border-radius: 40px;
-  padding: 7px 17px 7px 7px;
+  padding: 5px;
   white-space: nowrap;
 }
 .toggle {
@@ -499,17 +519,28 @@ nav button.on svg {
   background: #61402a;
   color: #fff;
 }
-.bar > button {
-  border-radius: 50%;
-  font-size: 19px;
-  width: 26px;
-  height: 28px;
+#catCount {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
-.divide {
+#catCount::before {
+  content: '';
   width: 1px;
   height: 20px;
-  background: #64464630;
-  margin: 0 5px;
+  background: currentColor;
+  opacity: 0.2;
+  margin-right: 5px;
+}
+#catCount button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: 19px;
+}
+#catCount button, #toggleUI {
+  touch-action: none;
+  -webkit-touch-callout: none;
 }
 input {
   width: 104px;
@@ -521,7 +552,7 @@ input {
   font-weight: 700;
   font-size: 14px;
   min-width: 44px;
-  text-align: right;
+  text-align: center;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -567,8 +598,8 @@ nav {
   border-radius: 36px;
 }
 nav button {
-  width: clamp(56px, 5.4vw, 74px);
-  font-size: 11.5px;
+  width: min(calc((100vw - 88px) / 18), 74px);
+  font-size: min(0.97vw, 11.5px);
   letter-spacing: 0.02em;
   white-space: nowrap;
   height: 59px;
@@ -604,8 +635,6 @@ nav button svg {
 @media (max-width: 970px) {
   .bar {
     top: 15px;
-    gap: 2px;
-    padding: 5px 10px 5px 6px;
   }
   .toggle button {
     width: 43px;
@@ -667,9 +696,6 @@ nav button svg {
   .bar {
     top: 73px;
   }
-  .bar input {
-    width: 118px;
-  }
   #toast {
     bottom: 186px;
   }
@@ -682,7 +708,7 @@ nav button svg {
   }
   nav button {
     font-size: 10px;
-    width: 5.88%;
+    width: 5.55%;
     height: 42px;
     gap: 1px;
   }
@@ -694,9 +720,6 @@ nav button svg {
     top: 10px;
     gap: 1px;
   }
-  .bar input {
-    width: 56px;
-  }
   aside #full,
   aside #home {
     display: none;
@@ -707,10 +730,6 @@ nav button svg {
   header svg {
     display: none;
   }
-}
-#rate {
-  font-weight: 700;
-  font-size: 13px;
 }
 .toggle button.active:hover {
   background: #61402a;
@@ -756,9 +775,6 @@ aside {
   .identity { max-width: 94px }
 }
 @media (max-height: 500px) {
-  #rate {
-    font-size: 10px;
-  }
   #home {
     display: none;
   }
@@ -777,68 +793,18 @@ aside {
     gap: 2px;
   }
 }
-@media (max-width: 670px) and (max-height: 500px) {
+@media (max-width: 960px) and (max-height: 500px) {
   nav {
+    width: min(580px, 98vw);
     flex-wrap: wrap;
   }
   nav button {
     width: 11.11%;
     height: 36px;
-    font-size: 9px;
+    font-size: 10px;
   }
 }
 
-#demo {
-  width: 87px;
-  font-size: 13px;
-  background: #ecd7bd;
-  color: #663b28;
-  margin-left: 4px;
-}
-#demo:hover {
-  background: #e8bf96;
-}
-.notesLink {
-  color: #754022;
-  font-weight: 700;
-}
-.glass.notesLink {
-  position: fixed;
-  top: 82px;
-  right: 26px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  border-radius: 22px;
-  padding: 9px 14px;
-  font-size: 13px;
-  text-decoration: none;
-}
-.glass.notesLink svg {
-  width: 18px;
-  height: 18px;
-}
-.notesLink:hover {
-  color: #ac4920;
-  background: #fffaf0;
-}
-@media (max-width: 1120px) {
-  .glass.notesLink { top: 73px; right: 12px; }
-}
-@media (max-width: 1000px), (max-height: 530px) {
-  .glass.notesLink {
-    top: auto;
-    bottom: 137px;
-    font-size: 12px;
-    padding: 7px 12px;
-  }
-}
-@media (max-height: 500px) {
-  .glass.notesLink { bottom: 65px; }
-}
-@media (max-width: 670px) and (max-height: 500px) {
-  .glass.notesLink { bottom: 96px; }
-}
 #extras {
   position: fixed;
   bottom: calc(81px + max(18px, env(safe-area-inset-bottom)));
@@ -898,6 +864,8 @@ aside {
 }
 .options div { display: flex; flex-wrap: wrap; gap: 6px }
 .options div + strong { margin-top: 16px }
+#shojiOptions { margin: 16px 0 }
+#shojiOptions + strong { margin-top: 16px }
 .options small { display: block; margin-top: 10px; color: #77563d; font-size: 11px; white-space: normal }
 .options button {
   color: #63351b;
@@ -938,30 +906,25 @@ aside {
 .options button:focus-visible { outline: 2px solid #ad5123 }
 @media (max-width:1000px), (max-height:530px) {
   #extras {
-    left: max(7px, calc(50% - 275px));
-    transform: none;
     bottom: calc(115px + max(18px, env(safe-area-inset-bottom)));
     font-size: 12px;
     padding: 3px;
   }
   #extras summary { padding: 7px 11px }
-  #extras .options { left: 0; transform: none }
-  .glass.notesLink { bottom: calc(118px + max(18px, env(safe-area-inset-bottom))) }
 }
-@media (max-width:500px) {
+@media (max-width:540px) {
   #extras summary { gap: 3px; padding: 8px; font-size: 11px }
   #extras svg { width: 15px; height: 15px }
   #extras summary::after { display: none }
 }
 @media (max-width:388px) {
   #extras summary { padding: 8px 4px }
-  .glass.notesLink { font-size: 11px; padding: 7px; gap: 3px; right: 7px }
 }
 @media (max-width:350px) {
   #extras summary svg { display: none }
 }
 @media (max-height:500px) {
-  #extras, .glass.notesLink { bottom: 65px }
+  #extras { bottom: 65px }
   #extras summary { padding-block: 4px }
   #extras .options { max-height: calc(100dvh - 108px) }
   .toys { padding-block: 10px }
@@ -970,13 +933,12 @@ aside {
   .toys small + strong { margin-top: 8px }
   #toast { bottom: 122px }
 }
-@media (max-height:500px) and (max-width:670px) {
-  #extras, .glass.notesLink { bottom: 96px }
+@media (max-height:500px) and (max-width:960px) {
+  #extras { bottom: 96px }
   #extras .options { max-height: calc(100dvh - 140px) }
   #toast { bottom: 144px }
 }
 .review #extras,
-.review .glass.notesLink,
 .inReview,
 .review header,
 .review nav,
@@ -1067,6 +1029,21 @@ aside {
   top: 22px;
   padding: 7px 10px;
 }
+#reviewTop select {
+  font: inherit;
+  color: #63351b;
+  background: #f5e6d1;
+  border: 1px solid #caa88170;
+  border-radius: 20px;
+  width: 124px;
+  height: 36px;
+  padding: 0 10px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+#reviewTop select:hover { background: #ebc199 }
+#reviewTop select:focus-visible { outline: 2px solid #ad5123 }
+#reviewPartner, #reviewTarget { margin-right: 6px }
 #reviewTop button,
 #reviewBar button {
   font-size: 13px;
@@ -1092,6 +1069,9 @@ aside {
   border-left: 1px solid #caa88170;
   border-right: 1px solid #caa88170;
   padding: 0 8px;
+}
+#reviewTop .modes button {
+  padding: 0 clamp(6px, 1vw, 14px);
 }
 #reviewBar {
   bottom: max(18px, env(safe-area-inset-bottom));
@@ -1211,17 +1191,7 @@ aside {
   min-width: 48px;
   accent-color: #a04c29;
 }
-@media (max-width: 1160px) {
-  .bar {
-    gap: 3px;
-  }
-  .bar input {
-    width: 82px;
-  }
-  #demo {
-    width: 77px;
-    font-size: 12px;
-  }
+@media (max-width: 1260px) {
   aside {
     gap: 4px;
     right: 12px;
@@ -1231,10 +1201,10 @@ aside {
     height: 38px;
   }
 }
-@media (max-width: 970px) {
-  .bar input {
-    width: 60px;
-  }
+@media (min-width: 791px) and (max-width: 960px) {
+  #reviewTop { gap: 6px }
+  #reviewTop button { padding: 0 9px }
+  #reviewTop select { width: 108px }
 }
 @media (max-width: 790px) {
   #reviewTop {
@@ -1257,10 +1227,24 @@ aside {
     border: 0;
     padding: 0;
   }
+  #reviewTop .modes button {
+    padding: 0 clamp(3px, 1vw, 7px);
+  }
   #reviewTop button {
     height: 29px;
     font-size: 12px;
     padding: 0 8px;
+  }
+  #reviewTop select {
+    height: 29px;
+    font-size: 12px;
+    padding: 0 5px;
+    width: 105px;
+    min-width: 0;
+  }
+  #reviewTop #reviewCat {
+    width: 0;
+    flex-grow: 1;
   }
   #reviewBar {
     padding: 10px 14px;
@@ -1288,27 +1272,8 @@ aside {
   }
 }
 @media (max-width: 430px) {
-  .bar {
-    gap: 1px;
-    padding: 5px 8px;
-  }
-  .bar input {
-    width: 15vw;
-  }
-  .divide {
-    margin: 0 2px;
-  }
   .toggle button {
     width: 39px;
-  }
-  #demo {
-    width: 69px;
-    font-size: 11px;
-    margin: 0;
-  }
-  #number {
-    font-size: 12px;
-    min-width: 34px;
   }
   aside {
     right: 8px;
@@ -1327,13 +1292,9 @@ aside {
   }
 }
 @media (max-width: 364px) {
-  .bar > button {
-    width: 23px;
-    font-size: 16px;
-  }
   #reviewTop .modes button {
     font-size: 11px;
-    padding: 0 5px;
+    padding: 0 3px;
   }
   .reviewLine .hint {
     display: none;
@@ -1343,6 +1304,18 @@ aside {
   .bar {
     top: 61px;
   }
+}
+@media (min-width: 610px) and (max-width: 790px) and (max-height: 530px) {
+  .review #reviewTop {
+    width: min(720px, 96vw);
+    flex-wrap: nowrap;
+    top: 5px;
+  }
+  #reviewTop .modes {
+    width: auto;
+    order: initial;
+  }
+  #reviewTop .modes button { padding: 0 5px }
 }
 @media (max-height: 530px) {
   #reviewBar {
@@ -1358,7 +1331,7 @@ aside {
   }
 }
 
-:is(#passModes, #soloModes):not([hidden]) {
+#reviewTop > [id$="Modes"]:not([hidden]) {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1370,6 +1343,46 @@ aside {
   box-shadow: 0 4px 18px #45271316;
   border-radius: 25px;
   padding: 4px 8px;
+  max-width: 96vw;
+}
+@media (min-width: 611px) {
+  #reviewTop > #pairModes:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto repeat(5, auto);
+    border-radius: 20px;
+  }
+  #pairModes:has(#reviewTarget[hidden]) #reviewPartner {
+    grid-row: span 2;
+  }
+  #reviewTop #pairModes #reviewTarget {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}
+@media (min-width: 611px) and (max-width: 790px) {
+  #reviewTop #pairModes button { padding: 0 4px }
+}
+@media (max-width: 610px) {
+  #reviewTop #pairModes:has(#reviewTarget[hidden]) #reviewPartner {
+    grid-column: span 2;
+  }
+  #reviewTop #pairModes select {
+    min-width: 0;
+    width: 100%;
+    margin-right: 0;
+    margin-bottom: 3px;
+  }
+  #reviewTop > [id$="Modes"]:has(:nth-child(6)):not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    border-radius: 20px;
+    width: 100%;
+    justify-content: stretch;
+  }
+  #reviewTop > [id$="Modes"]:has(:nth-child(6)) button {
+    font-size: clamp(10px, 3vw, 12px);
+    padding: 0 3px;
+  }
 }
 #legend {
   display: flex;
@@ -1394,7 +1407,7 @@ aside {
   }
   .reviewLine #demoPhase {
     min-width: 0;
-    font-size: clamp(11px, 3.4vw, 14px);
+    font-size: clamp(11px, 3.1vw, 14px);
   }
   #reviewTop #soloModes button {
     padding: 0 2px;
@@ -1403,27 +1416,25 @@ aside {
   .reviewLine .hint {
     display: none;
   }
-  #reviewTop :is(#passModes, #soloModes) {
+  #reviewTop > [id$="Modes"]:not([hidden]) {
     padding: 3px 4px;
     width: 100%;
   }
-  #reviewTop :is(#passModes, #soloModes) button {
+  #reviewTop > [id$="Modes"] button {
     padding: 0 4px;
     font-size: 11px;
   }
+  #reviewTop #passModes button { padding: 0 3px }
   #legend {
     font-size: 12px;
   }
 }
 @media (max-width: 330px) {
-  #reviewTop :is(#passModes, #soloModes) button {
+  #reviewTop #pairModes button { padding: 0 2px }
+  #reviewTop > [id$="Modes"] button {
     font-size: 10px;
     padding: 0 2px;
   }
-}
-/* Four extras menus fill a phone's width, so the notes link keeps only its icon. */
-@media (max-width: 600px) {
-  .glass.notesLink { font-size: 0; gap: 0; padding: 8px; }
 }
 /* The whole nameplate opens the saved household. */
 #editCats {
@@ -1452,7 +1463,7 @@ aside {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (min-width: 1001px) and (max-width: 1160px) {
+@media (min-width: 971px) and (max-width: 1160px) {
   .identity { max-width: 110px }
 }
 @media (max-width: 620px), (max-height: 500px) {
@@ -1462,6 +1473,129 @@ aside {
 @media (max-height: 500px) and (max-width: 700px) {
   .identity { max-width: 85px }
 }
+/* A short row for everyday play. Expand in place to reach every action. */
+.compact-bottom nav [data-mode]:not(.primary),
+.compact-top #catCount,
+.compact-top #traffic,
+.compact-bottom #extras,
+.compact-top aside > :not(#pause, #sound, #toggleUI) {
+  display: none;
+}
+:is(#toggleUI, #more)[aria-expanded="false"] svg { transform: scaleX(-1) }
+@media (prefers-reduced-motion: no-preference) {
+  :is(#toggleUI, #more) svg { transition: transform 180ms ease }
+  /* Only the tools change shape and position. Keep the live room out of the snapshots. */
+  :root { view-transition-name: none }
+  [data-changing="top"] .bar { view-transition-name: camera }
+  [data-changing="top"] aside button:not(#toggleUI),
+  [data-changing="top"] .toggle button,
+  [data-changing="top"] #catCount,
+  [data-changing="bottom"] nav button { view-transition-name: match-element }
+  [data-changing="bottom"] nav { view-transition-name: actions }
+  [data-changing="bottom"] #extras { view-transition-name: extras }
+  ::view-transition { pointer-events: none }
+  ::view-transition-group(*) {
+    animation-duration: 210ms;
+    animation-timing-function: cubic-bezier(.2, .7, .25, 1);
+  }
+  ::view-transition-old(actions), ::view-transition-new(actions),
+  ::view-transition-old(camera), ::view-transition-new(camera) {
+    height: 100%;
+    object-fit: fill;
+  }
+  ::view-transition-old(*):only-child { animation-duration: 90ms }
+  ::view-transition-new(*):only-child { animation-delay: 85ms; animation-duration: 125ms }
+}
+.compact-bottom:not(.review) nav {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  width: min(444px, calc(100vw - 20px));
+  padding: 5px 6px;
+  border-radius: 36px;
+  bottom: max(16px, env(safe-area-inset-bottom));
+}
+.compact-bottom nav button { width: 100%; height: 54px; font-size: 12px; gap: 3px }
+.compact-bottom nav svg { width: 22px; height: 22px }
+.compact-bottom #toast { bottom: calc(78px + max(16px, env(safe-area-inset-bottom))) }
+#more { background: #efdcc4; color: #713d20 }
+#more:hover { background: #ebc199 }
+.dark-room #more { background: #394560; color: #fff }
+#reviewTop #hideReview { padding: 0 8px }
+#hideReview svg { width: 19px; height: 19px }
+
+@media (max-width: 1000px) {
+  .compact-top .bar { top: 15px }
+}
+@media (max-width: 1080px) {
+  aside button { width: 34px; height: 34px }
+}
+@media (max-width: 570px) {
+  /* Keep the nameplate and view switch on one line. Show the other view. */
+  .compact-top .bar { left: auto; right: 126px; top: 17px; transform: none; padding: 0 }
+  .compact-top .toggle .active { display: none }
+  .compact-top .toggle button { width: 46px }
+  .compact-top aside { right: 10px; gap: 4px }
+  .compact-top aside button { width: 34px; height: 34px }
+  .compact-bottom nav button { height: 48px; font-size: 11px }
+  .compact-bottom nav svg { width: 20px; height: 20px }
+}
+@media (max-width: 500px) {
+  body:not(.compact-bottom):not(.review) nav {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    width: calc(100vw - 12px);
+  }
+  body:not(.compact-bottom) nav button { width: 100%; height: 43px; font-size: min(2.8vw, 11px) }
+  #extras { bottom: calc(148px + max(18px, env(safe-area-inset-bottom))) }
+  /* Keep the collapse button reachable above a long popover. */
+  #extras .options { max-height: calc(100dvh - 254px - max(18px, env(safe-area-inset-bottom))) }
+  #toast { bottom: calc(196px + max(18px, env(safe-area-inset-bottom))) }
+}
+@media (max-width: 500px) and (min-height: 501px) {
+  /* Line up the camera buttons with the view switch and count on narrow screens. */
+  body:not(.compact-top) .bar { left: 10px; transform: none }
+  body:not(.compact-top, .ui-hidden) aside :is(#home, #full):not([hidden]) {
+    display: grid;
+    position: absolute;
+    top: 62px;
+    right: 0;
+  }
+  aside #home:has(+ #full:not([hidden])) { right: 39px }
+}
+@media (max-width: 430px) {
+  aside button { width: 31px; height: 31px }
+}
+@media (max-width: 387px) {
+  .identity { max-width: max(81px, calc(100vw - 292px)) }
+}
+@media (max-width: 374px) {
+  header { left: 6px; gap: 2px; padding-inline: 2px }
+}
+@media (max-width: 350px) {
+  .identity { min-width: 74px; max-width: 78px }
+}
+@media (max-height: 500px) and (max-width: 620px) {
+  body:not(.compact-top) .bar { left: auto; right: 10px; transform: none }
+}
+@media (max-height: 500px) {
+  .compact-top .bar { top: 12px }
+  .compact-top aside { top: 15px }
+  .compact-bottom nav { bottom: max(6px, env(safe-area-inset-bottom)) }
+  .compact-bottom nav button { height: 42px; font-size: 11px; gap: 2px }
+  .compact-bottom nav svg { width: 18px; height: 18px }
+}
+/* The same button restores either layout, including a paused replay. */
+body.ui-hidden :is(header, .bar, nav, #extras, #pin, #toast, #heart, .inReview),
+body.ui-hidden aside > :not(#toggleUI) {
+  display: none;
+}
+body.ui-hidden aside { display: flex }
+body.ui-hidden #toggleUI {
+  opacity: 0.55;
+  box-shadow: none;
+  transition: opacity 0.2s;
+}
+body.ui-hidden #toggleUI:is(:focus-visible, :hover) { opacity: 1 }
 #household {
   --pad: clamp(14px, 3vw, 24px);
   width: min(720px, 95vw);
@@ -1800,15 +1934,13 @@ body.dark-room:not(.review) .options small,
 body.dark-room:not(.review) .sky output {
   color: #9ba8c7;
 }
-body.dark-room:not(.review) #extras,
-body.dark-room:not(.review) .notesLink {
+body.dark-room:not(.review) #extras {
   color: #cdd7ee;
 }
 body.dark-room:not(.review) nav svg {
   color: #a8b7d9;
 }
-body.dark-room:not(.review) button:hover,
-body.dark-room:not(.review) .notesLink:hover {
+body.dark-room:not(.review) button:hover {
   background: rgba(46, 56, 86, 0.85);
   color: #f0f5ff;
 }
@@ -1830,13 +1962,6 @@ body.dark-room:not(.review) nav button.on svg,
 body.dark-room:not(.review) #sound.on {
   background: #476099;
   color: #fff;
-}
-body.dark-room:not(.review) #demo {
-  background: rgba(42, 52, 78, 0.9);
-  color: #dce4f7;
-}
-body.dark-room:not(.review) #demo:hover {
-  background: rgba(62, 76, 112, 0.95);
 }
 body.dark-room:not(.review) .toggle button.active {
   background: #476099;
@@ -1861,21 +1986,7 @@ body.dark-room:not(.review) #hour {
 }
 
 /* The plan is scaled to the available space, preserving its world aspect. */
-#decorate {
-  position: fixed;
-  left: 26px;
-  top: 104px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 14px;
-  color: #754022;
-  font-size: 13px;
-  font-weight: 700;
-  border-radius: 24px;
-}
-#decorate svg, #layoutEditor svg { width: 18px; height: 18px; flex-shrink: 0 }
-.review #decorate { display: none }
+#layoutEditor svg { width: 18px; height: 18px; flex-shrink: 0 }
 #layoutEditor {
   width: min(1010px, 96vw);
   height: min(741px, 95dvh);
@@ -1891,9 +2002,9 @@ body.dark-room:not(.review) #hour {
 #layoutEditor[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto }
 #layoutEditor::backdrop { background: #311c10a3; backdrop-filter: blur(8px) }
 .layoutTop, .layoutBottom, .layoutSelection, .layoutActions { display: flex; align-items: center; gap: 10px }
-.layoutTop { padding: 18px 24px; gap: 20px }
+.layoutTop { padding: 13px 20px; gap: 14px }
 #layoutTitle { margin: 0; font-size: 22px; letter-spacing: .05em; white-space: nowrap }
-#layoutGuide { margin: 0; font-size: 14px; color: #725a47 }
+#layoutGuide { margin: 0; font-size: 13px; color: #725a47; text-wrap: balance }
 .layoutBody { display: grid; grid-template-columns: minmax(0,1fr) 274px; min-height: 0 }
 .planFrame {
   container-type: size;
@@ -1905,8 +2016,6 @@ body.dark-room:not(.review) #hour {
   padding: 17px;
 }
 #floorPlan {
-  width: min(100cqw, 117.85714cqh);
-  aspect-ratio: 33 / 28;
   position: relative;
   box-shadow: 0 0 0 5px #775035, 0 5px 20px #512b182b;
   border-radius: 3px;
@@ -1915,10 +2024,8 @@ body.dark-room:not(.review) #hour {
 #planInput { position: absolute; inset: 0; touch-action: none; cursor: grab }
 #planInput:active { cursor: grabbing }
 #planInput > * { pointer-events: none; position: absolute }
-.planWindow { height: 6px; top: -5px; left: 11%; width: 48%; background: #8fbfc6; border-inline: 3px solid #fff9ef }
+.planWindow { height: 6px; top: -5px; background: #8fbfc6; border-inline: 3px solid #fff9ef }
 .planFlap, .planDoor { background: #fef4d6; width: 6px; left: -5px; border-block: 2px solid #a16c41 }
-.planFlap { top: 11%; height: 9% }
-.planDoor { top: 65%; height: 16% }
 #pieceFrame {
   border-radius: 10px;
   outline: 3px solid #fff9ef;
@@ -1932,14 +2039,14 @@ body.dark-room:not(.review) #hour {
 #planFeet i {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 5.6%;
+  width: var(--foot-width);
   aspect-ratio: 1;
   background: #fff9ef45;
   border-radius: 50%;
   border: 2px dashed white;
   box-shadow: 0 1px 4px #49210f66;
 }
-.layoutTools { padding: 16px; overflow: auto; display: flex; flex-direction: column; gap: 16px }
+.layoutTools { padding: 14px 16px; overflow: auto; display: flex; flex-direction: column; gap: 10px }
 #layoutEditor button, #pieceSelect {
   border-radius: 13px;
   padding: 10px 12px;
@@ -1961,9 +2068,9 @@ body.dark-room:not(.review) #hour {
 #pieceTitle { font-size: 17px }
 #pieceSelect { display: none; font-family: inherit; border: 1px solid #e6d4c0; background: white }
 #pieceList { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px }
-#pieceList button { flex-direction: column; font-size: 13px; padding: 8px 3px; background: #f9f2e9 }
+#pieceList button { flex-direction: column; font-size: 13px; padding: 6px 3px; background: #f9f2e9 }
 #pieceList button[aria-pressed=true], #pieceList button[aria-pressed=true]:hover { color: white; background: #39756c }
-#pieceList button svg { width: 23px; height: 23px }
+#pieceList button svg { width: 21px; height: 21px }
 .layoutActions { justify-content: space-between; gap: 5px }
 .layoutActions button { flex: 1 0 auto }
 #layoutEditor .layoutActions button { font-size: 13px; padding: 6px 9px }
@@ -1973,15 +2080,57 @@ body.dark-room:not(.review) #hour {
 #layoutMessage.invalid { color: #aa381b; font-weight: 600 }
 #layoutEditor #saveRoom { color: white; background: #a24823; padding-inline: 23px }
 #layoutEditor #saveRoom:hover:enabled { background: #843d1d }
-@media (max-width: 1120px) {
-  #decorate { left: 12px; top: 88px; font-size: 12px; padding: 7px 11px }
+#roomSizes, #roomFinishes {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+  background: #f5e6d1;
+  padding: 3px;
+  border-radius: 16px;
 }
-@media (max-width: 1000px) {
-  #decorate { top: 132px }
+#roomFinishes { margin-left: 0 }
+#roomSizes button, #roomFinishes button {
+  flex: 1 0 auto;
+  flex-direction: column;
+  padding: 5px 15px;
+  gap: 1px;
+  background: transparent;
+  font-size: 14px;
+  line-height: 1.35;
+}
+#roomSizes small { font-size: 12px; font-weight: 500 }
+#roomFinishes button { padding: 5px 11px; font-size: 13px; gap: 3px; min-width: 59px }
+#roomFinishes i {
+  width: 38px;
+  height: 16px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px #4c331d30;
+  background: repeating-linear-gradient(#dcab77 0 4px,#b98357 4px 5px,#c9986a 5px 9px,#a8704b 9px 10px);
+}
+#roomFinishes [data-finish=carpet] i { background: radial-gradient(#617d87 0.8px, transparent 1px) 0 0/3px 3px, #a3b8bb }
+#roomFinishes [data-finish=tatami] i { background: linear-gradient(90deg, transparent 44%, #4d644d 44% 52%, transparent 52%),repeating-linear-gradient(#ddd19a 0 2px,#c5bb81 2px 3px) }
+#roomFinishes [data-finish=garden] i { background: linear-gradient(#bd8759 26%,transparent 26%), radial-gradient(#a9bf59 0.8px,transparent 1px) 0 0/5px 4px, #779d51 }
+#layoutEditor :is(#roomSizes, #roomFinishes) button[aria-pressed=true] {
+  color: white;
+  background: #39756c;
+}
+@media (max-width: 890px) {
+  #layoutGuide { display: none }
+}
+@media (max-width: 660px) and (min-height: 501px), (max-width: 599px) {
+  .layoutTop { flex-wrap: wrap }
+  #roomFinishes { width: 100% }
+  #roomFinishes button { flex-direction: row; padding: 5px; gap: 5px; min-width: 0 }
+  #roomFinishes i { width: 20px }
+}
+@media (prefers-reduced-motion: reduce) {
+  #layoutEditor button { transition: none }
 }
 @media (max-width: 760px), (max-height: 635px) {
   #layoutEditor { height: min(94dvh, 810px) }
-  .layoutTop { padding: 12px 16px; gap: 13px }
+  .layoutTop { padding: 10px 14px; gap: 6px }
+  #roomSizes button { font-size: 13px; padding: 4px 9px }
+  #roomSizes small { font-size: 11px }
   #layoutTitle { font-size: 18px }
   #layoutGuide { font-size: 12px }
   #pieceList, #pieceTitle, .layoutTools small { display: none }
@@ -2000,8 +2149,11 @@ body.dark-room:not(.review) #hour {
   #layoutMessage { width: 100%; text-align: center; min-height: 2.9em; display: grid; place-items: center }
 }
 @media (max-height: 500px) {
-  #decorate { top: 66px; font-size: 11px; padding: 6px 9px }
   #layoutEditor { border-radius: 15px; width: 97vw; height: 96dvh }
+  #layoutGuide { display: none }
+  #layoutEditor #roomSizes button { flex-direction: row; gap: 6px; padding: 4px 8px }
+  #roomFinishes button { flex-direction: row; padding: 4px 7px; gap: 4px; min-width: 0 }
+  #roomFinishes i { width: 17px }
   .layoutBody { grid-template-columns: minmax(0, 1fr) 235px }
   .layoutTop, .layoutBottom { padding: 7px 14px }
   .layoutTools { justify-content: center }
@@ -2009,17 +2161,105 @@ body.dark-room:not(.review) #hour {
   #layoutEditor button, #pieceSelect { padding: 7px 9px; font-size: 13px; min-height: 34px }
 }
 
-/* Leave room for the language settings button next to the help button. */
-@media (min-width: 1001px) and (max-width: 1250px) {
-  aside { gap: 4px; right: 12px }
-  aside button { width: 36px; height: 36px }
+/* Choose furniture and finishes without editing the live room. */
+#layoutModes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  background: #f5e6d1;
+  border-radius: 13px;
 }
-@media (min-width: 1001px) and (max-width: 1040px) {
-  aside button { width: 33px; height: 33px }
+#layoutModes button { font-size: 13px; min-height: 32px; padding: 5px 9px; border-radius: 10px }
+#layoutEditor #layoutModes button[aria-pressed=true] { background: #39756c; color: white }
+#layoutEditor.styling :is(.layoutSelection, #pieceList, .layoutActions, .layoutTools small) { display: none }
+#layoutEditor.styling #planInput { visibility: hidden }
+#layoutEditor.styling #floorPlan { box-shadow: none }
+#styleOptions:not([hidden]) { display: grid; gap: 14px; margin-top: 5px }
+#styleOptions label {
+  display: grid;
+  gap: 5px;
+  color: #654932;
+  font-size: 13px;
+  font-weight: 600;
 }
-@media (max-width: 480px) {
-  #settings { position: fixed; right: 12px; top: 132px; width: 36px; height: 36px }
-  #settings svg { width: 19px; height: 19px }
+#styleOptions select {
+  border: 1px solid #e6d4c0;
+  border-radius: 10px;
+  color: #513923;
+  background: white;
+  font: 500 14px/1.3 var(--font-sans);
+  width: 100%;
+  min-width: 0;
+  min-height: 39px;
+  padding: 7px;
+}
+#styleOptions .timber {
+  padding-left: 45px;
+  background: linear-gradient(177deg,var(--grain),var(--heart) 16%,var(--grain) 30%,var(--heart) 36%,var(--grain) 50%,var(--heart) 76%,var(--grain)) 9px center / 30px 20px no-repeat white;
+}
+#sofaPalette { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 7px }
+#sofaPalette label { grid-column: span 2 }
+#sofaSwatches { display: flex; gap: 5px; justify-content: space-between }
+#sofaSwatches button {
+  width: 27px;
+  height: 27px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #3b201026;
+}
+#sofaSwatches button[aria-pressed=true] { outline: 2px solid #39756c; outline-offset: 1px }
+#sofaColor {
+  padding: 2px;
+  width: 39px;
+  height: 34px;
+  background: conic-gradient(#e79379,#e9c97d,#79ba8d,#6da5c0,#ab92c9,#e79379);
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+}
+#sofaColor::-webkit-color-swatch-wrapper { padding: 2px }
+#sofaColor::-webkit-color-swatch { border: 2px solid white; border-radius: 5px }
+#layoutEditor #resetLook { font-size: 13px }
+@media (max-width: 760px), (max-height: 665px) {
+  #layoutModes button { min-height: 30px; font-size: 13px; padding: 5px }
+  #styleOptions:not([hidden]) { gap: 7px; margin: 0 }
+  #styleOptions label { font-size: 12px; gap: 3px }
+  #styleOptions select { font-size: 13px; min-height: 33px; padding-block: 5px }
+  #layoutEditor #resetLook { min-height: 31px; padding: 5px 9px }
+  .layoutTools { gap: 7px }
+  #sofaSwatches button { width: 24px; height: 24px }
+}
+@media (max-width: 760px) and (min-height: 501px) {
+  #layoutEditor.styling { height: min(96dvh, calc(82vw + 461px)) }
+  #styleOptions:not([hidden]) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 10px }
+  #sofaPalette, #resetLook { grid-column: span 2 }
+  #sofaPalette { grid-template-columns: auto 1fr auto; gap: 9px }
+  #sofaPalette label { grid-column: auto }
+  #sofaSwatches { gap: 3px; justify-content: space-evenly }
+  #styleOptions .timber { background-size: 20px 18px; background-position-x: 6px; padding-left: 27px }
+  #layoutEditor.styling #layoutMessage { min-height: 1.5em; font-size: 12px }
+}
+@media (max-width: 760px) and (min-height: 501px) and (max-height: 680px) {
+  #layoutEditor.styling { height: 98dvh }
+  #layoutEditor.styling .layoutTop { padding-block: 6px }
+  #layoutEditor.styling .layoutTools { padding-block: 5px 2px; gap: 4px }
+  #layoutEditor.styling #layoutMessage:not(.invalid) { display: none }
+  #layoutEditor.styling .layoutBottom { padding-block: 6px }
+  #layoutEditor.styling .planFrame { padding: 4px }
+}
+@media (max-height: 500px) {
+  #layoutEditor.styling .layoutTools { justify-content: start; padding-block: 4px; gap: 4px }
+  #layoutEditor.styling #styleOptions { gap: 4px }
+  #styleOptions select { min-height: 29px; padding-block: 3px }
+  #layoutEditor #resetLook { min-height: 28px; padding: 4px }
+  #styleOptions label { display: flex; align-items: center; white-space: nowrap; gap: 5px }
+  #styleOptions .timber { background-size: 16px 16px; padding-left: 24px; background-position-x: 5px }
+  #sofaPalette { gap: 4px }
+  #styleOptions #sofaPalette label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  #sofaColor { width: 32px; height: 30px }
+  #layoutEditor #sofaSwatches button { width: 23px; height: 23px; min-height: 0; padding: 0 }
 }
 
 /* Keep the name and the replay controls legible with Latin text. */
@@ -2032,11 +2272,22 @@ body.dark-room:not(.review) #hour {
   :lang(en) #name { font-size: 14px }
   :lang(en) .identity { min-width: 91px }
 }
+@media (min-width: 791px) and (max-width: 960px) {
+  :lang(en) #reviewTop .modes button { padding: 0 5px; font-size: 12px }
+}
 @media (max-width: 475px) {
-  :lang(en) #reviewTop .modes button { padding: 0 6px; font-size: clamp(10px, 3vw, 12px) }
+  :lang(en) #reviewTop .modes button { padding: 0 2px; font-size: clamp(10px, 2.85vw, 12px) }
   :lang(en) #reviewTop #soloModes button { font-size: clamp(9px, 2.75vw, 12px); padding: 0 2px }
   :lang(en) #reviewBar { padding-inline: 9px }
   :lang(en) #contacts { flex-wrap: wrap }
-  :lang(en) .toggle button:not(#demo) { width: 44px; font-size: 11px }
-  :lang(en) #demo { width: 55px }
+}
+
+/* The extra gear fits beside the two camera controls on narrow screens. */
+@media (max-width: 500px) and (min-height: 501px) {
+  body:not(.compact-top, .ui-hidden) aside #settings {
+    position: absolute;
+    top: 62px;
+    right: 78px;
+  }
+  body:not(.compact-top) aside:not(:has(#full:not([hidden]))) #settings { right: 39px }
 }

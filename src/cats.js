@@ -2,10 +2,10 @@
 // steps is the chance of taking the stairs on an unhurried descent.
 // On open ground, sprawl and bellyUp are alternatives to curling up.
 // Restlessness is a separate draw for each nap, including on a perch.
-const ordinary = { rest: 0.18, roll: 0.38, steps: 0.46, sprawl: 0.28, bellyUp: 0.12, restless: 0.2, washAfterFall: 0.35 };
-const lively = { rest: 0.07, roll: 0.55, steps: 0.21, sprawl: 0.45, bellyUp: 0.31, restless: 0.86, washAfterFall: 0.6 };
-const sleepy = { rest: 0.85, roll: 0.16, steps: 0.76, sprawl: 0.7, bellyUp: 0.07, restless: 0.12, washAfterFall: 0.15, linger: true };
-const laidBack = { rest: 0.76, roll: 0.81, steps: 0.66, sprawl: 0.2, bellyUp: 0.65, restless: 0.44, washAfterFall: 0.85, linger: true };
+const ordinary = { rest: 0.18, roll: 0.38, steps: 0.46, sprawl: 0.37, bellyUp: 0.03, restless: 0.2, washAfterFall: 0.35 };
+const lively = { rest: 0.07, roll: 0.55, steps: 0.21, sprawl: 0.71, bellyUp: 0.05, restless: 0.86, washAfterFall: 0.6 };
+const sleepy = { rest: 0.85, roll: 0.16, steps: 0.76, sprawl: 0.76, bellyUp: 0.01, restless: 0.12, washAfterFall: 0.15, linger: true };
+const laidBack = { rest: 0.76, roll: 0.81, steps: 0.66, sprawl: 0.77, bellyUp: 0.08, restless: 0.44, washAfterFall: 0.85, linger: true };
 
 // Paw preference from the cat's perspective: right +1, left -1, either 0.
 // Sex is descriptive and does not determine paw choice or temperament.

@@ -63,6 +63,67 @@ export function checkDescent() {
   }
 }
 
+export function checkPawBalance() {
+  const [c, other] = cats;
+  const check = (ok, msg) => { if (!ok) throw Error(msg); };
+  const initial = seed;
+  for (const cat of [c, other]) {
+    let preferred = 0, even = 0;
+    for (let i = 0; i < 100; i++) {
+      t += 1.73;
+      const balance = planStretch(cat).balance;
+      if (balance * cat.pawBias < 0) preferred++;
+      if (abs(balance) < 0.2) even++;
+    }
+    check(preferred > 60 && preferred < 96 && even > 0, 'lost individual paw preference or variation');
+  }
+  check(initial === seed, 'posture planning advanced room randomness');
+  cats.length = 1;
+  count(1, false);
+  disconnect(c);
+  resetSlip(c);
+  c.p.set(0, 0, 0);
+  c.dir = c.heading = c.lastDir = c.root.rotation.y = 0;
+  c.ground = null;
+  c.speed = c.actual = 0;
+  c.model.geometry = modelHigh;
+  function advance(n) {
+    for (let i = 0; i < n; i++) {
+      t += 1 / 60;
+      strideTick(c, 1 / 60, 0);
+      pose(c, 1 / 60);
+    }
+  }
+  const toe = s => V(s * 0.044, 0.016, 0.137).applyMatrix4(c.m[s > 0 ? 13 : 9]);
+  const { skinIndex, position } = nearBody.attributes;
+  const p = V();
+  for (const side of [-1, 1]) for (const mode of ['stretch', 'sit', 'sniff', 'stalk', 'loaf']) {
+    act(c, 'wait', 10);
+    advance(90);
+    act(c, mode, 5);
+    if (mode === 'stretch') {
+      c.stretchPlan.balance = side;
+      advance(18);
+      check(toe(side).z > toe(-side).z + 0.02, 'both front paws started together');
+    } else if (mode === 'loaf') c.loafBalance = side;
+    else c.pawBalance = side;
+    advance(52);
+    const gap = toe(side).z - toe(-side).z;
+    check(gap > (mode === 'stretch' ? 0.055 : 0.018) && gap < 0.07, 'unbalanced reach ' + mode + ' ' + gap);
+    const floor = [Infinity, Infinity];
+    for (let i = 0; i < position.count; i++) {
+      const bone = skinIndex.getX(i);
+      if (bone < 6 || bone >= 14) continue;
+      c.model.applyBoneTransform(i, p.fromBufferAttribute(position, i));
+      const leg = bone < 10 ? 0 : 1;
+      floor[leg] = min(floor[leg], p.y);
+    }
+    check(floor.every(y => y > -0.001 && y < 0.003), 'paw off floor ' + mode + ' ' + floor);
+    advance(8);
+    check(abs(toe(side).z - toe(-side).z - gap) < 0.003, 'wandering paw ' + mode);
+  }
+}
+
 export function checkProfiles() {
   const check = (ok, message) => {
     if (!ok) throw Error(message);
@@ -83,13 +144,26 @@ export function checkProfiles() {
     seed = 500;
     act(c, 'wash', 4.7);
     check(c.careSide === expected, 'wrong grooming paw');
+    const first = c.carePlan;
     act(c, 'wash', 4.7);
-    check(c.careSide === expected, 'changed paw mid-wash');
+    check(c.careSide === expected && c.carePlan === first, 'changed paw or pace mid-wash');
     seed = 500;
     act(c, 'tease', 1.4);
     check(interaction(c, 0.55).paw === expected, 'wrong teasing paw');
     ball.position.copy(worldFoot(c, -expected * 0.12, 0.22));
     act(c, 'bat', 0.33);
     check(c.batPaw === -expected, 'ignored ball position');
+    const saved = seed;
+    c.needs.play = 1;
+    c.needs.sleep = 0;
+    const keen = planCare(c);
+    const quick = planStretch(c);
+    c.needs.play = 0;
+    c.needs.sleep = 1;
+    const tired = planCare(c);
+    check(tired.pace < keen.pace && tired.pause > keen.pause, 'sleepiness did not slow grooming');
+    check(planStretch(c).hold > quick.hold, 'no lingering yawn');
+    t += 6.3;
+    check(planCare(c).pace !== tired.pace && seed === saved, 'same gesture or shared randomness');
   }
 }

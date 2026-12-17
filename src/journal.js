@@ -3,7 +3,7 @@
 const journalKey = 'nekomu.journal.v1';
 const placeNames = {
   window: '窓辺', tower: '猫タワー', steps: '壁の階段', shelf: '本棚', sofa: 'ソファ',
-  bed: 'ベッド', box: '段ボール箱', sun: '日だまり', rug: 'ラグ',
+  bed: 'ベッド', box: '段ボール箱', sun: '日だまり', rug: 'ラグ', herbs: '園芸棚', zabuton: '座布団',
 };
 const journalScenes = {
   bird: ['window', '窓辺で小鳥にくぎづけ。'],
@@ -12,6 +12,8 @@ const journalScenes = {
   tower: ['tower', '猫タワーの上で、すやすや。'],
   steps: ['steps', '壁の階段のてっぺんでお昼寝。'],
   shelf: ['shelf', '本棚の上から、部屋を見渡していました。'],
+  herbs: ['herbs', '園芸棚の上で、鉢植えの隣に座っていました。'],
+  zabuton: ['zabuton', '藍色の座布団で、ひと休み。'],
   sofa: ['sofa', 'ソファの上でひと休み。'],
   bed: ['bed', 'ベッドにおさまって、のんびり。'],
   box: ['box', '段ボール箱の中で丸くなって眠りました。'],
@@ -34,9 +36,10 @@ function emptyJournal() {
 function journalScene(c) {
   if (c.mode === 'windowWatch') return c.windowKind;
   if (c.mode === 'boxsleep' && c.den) return 'box';
-  if ((c.mode === 'bedrest' || c.mode === 'highNap') && c.place === bedSpot) return 'bed';
-  if (c.mode === 'perch' || c.mode === 'highNap') {
-    if (c.place?.shelf) return 'shelf';
+  if ((c.mode === 'bedrest' || c.mode === 'highNap') && c.place === bedSpot)
+    return roomFinish === 'tatami' ? 'zabuton' : 'bed';
+  if (restingOnFurniture(c)) {
+    if (c.place?.shelf) return roomLook[shelfKey(roomFinish)] === 'herbs' ? 'herbs' : 'shelf';
     if (spots.includes(c.place)) return 'sofa';
     if (c.mode === 'highNap' && c.place === lookout) return 'tower';
     if (c.mode === 'highNap' && c.place === wallSteps.at(-1)) return 'steps';

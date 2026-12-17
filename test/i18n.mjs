@@ -18,6 +18,7 @@ export async function checkLanguage(browser) {
   try {
     await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
     await ready('zh-CN', 'auto');
+    await page.click('#toggleUI');
     await page.click('#settings');
     assert.equal(await page.innerText('#settingsTitle'), '系统设置');
     assert.equal(await page.innerText('#language option:checked'), '跟随系统（简体中文）');
@@ -60,9 +61,19 @@ export async function checkLanguage(browser) {
     assert.equal(await page.innerText('#name'), '铃铛');
     await page.click('#decorate');
     assert.equal(await page.innerText('#layoutTitle'), '布置房间');
-    await page.click('#cancelRoom');
+    await page.click('[data-finish="tatami"]');
+    await page.click('#styleMode');
+    assert.equal(await page.innerText('#floorMaterialTitle'), '榻榻米颜色');
+    await page.selectOption('#shelfType', 'herbs');
+    await page.click('#saveRoom');
+    assert.equal(await page.textContent('#shelf'), '花架');
+    assert.equal(await page.textContent('[data-shoji="climb"]'), '往上爬');
+    await page.click('#help');
     await page.click('#demo');
     assert.equal(await page.innerText('#leaveReview'), '‹ 返回房间');
+    assert.equal(await page.textContent('#reviewCat option:checked'), '铃铛');
+    assert.equal(await page.textContent('#reviewPartner option:checked'), 'おやつ');
+    assert.equal(await page.textContent('[data-pass="wrestle"]'), '扭打');
     assert.deepEqual(errors, []);
     await checkEnglishFallback(browser);
     console.log('checkLanguage passed.');
@@ -78,12 +89,18 @@ async function checkEnglishFallback(browser) {
     await page.locator('#loading').waitFor({ state: 'detached' });
     assert.equal(await page.getAttribute('html', 'lang'), 'en');
     assert.equal(await page.innerText('#name'), 'Komugi');
+    await page.click('#toggleUI');
     await page.click('#settings');
     assert.equal(await page.innerText('#settingsTitle'), 'System settings');
     assert.equal(await page.innerText('#language option:checked'), 'Auto (English)');
     await page.click('#dismissSettings');
-    await page.locator('#amount').press('Home');
+    for (let i = 0; i < 4; i++) await page.click('#minus');
     assert.equal(await page.innerText('#number'), '1 cat');
+    await page.click('#decorate');
+    await page.click('[data-finish="garden"]');
+    await page.click('#styleMode');
+    assert.equal(await page.innerText('#floorMaterialTitle'), 'Grass color');
+    await page.click('#cancelRoom');
     await page.click('#help');
     assert.equal(await page.innerText('#guideTitle'), 'How to play');
     await page.keyboard.press('Escape');

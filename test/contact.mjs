@@ -66,6 +66,147 @@ export function checkToyContact() {
   }
 }
 
+export function checkSleepingFeet() {
+  seed = 57;
+  // A low hock can still leave the toes hanging. Measure the lowest
+  // skinned vertex of each paw separately at both rendering distances.
+  function probes(geometry, tolerance) {
+    const { position, skinIndex, skinWeight } = geometry.attributes;
+    return [17, 21].map((bone) => {
+      const ids = [];
+      for (let i = 0; i < position.count; i++) if (skinIndex.getX(i) === bone) ids.push(i);
+      const p = V(), q = V();
+      return (c) => {
+        let floor = Infinity;
+        for (const i of ids) {
+          p.fromBufferAttribute(position, i);
+          let y = 0;
+          for (let j = 0; j < 4; j++) {
+            const w = skinWeight.array[4 * i + j];
+            if (w) y += w * q.copy(p).applyMatrix4(c.m[skinIndex.array[4 * i + j]]).y;
+          }
+          floor = min(floor, y * c.size);
+        }
+        if (!(floor >= -0.001 && floor <= tolerance))
+          throw Error('sleeping paw ' + [c.name, bone, t - c.since, floor]);
+      };
+    });
+  }
+  const checks = [...probes(nearBody, 0.0015), ...probes(farBody, 0.0035)];
+  for (let id = 0; id < MAX_CATS; id++) {
+    cats.length = 0;
+    const c = addCat(false, id);
+    c.p.set(0, 0, 0);
+    c.dir = c.heading = c.root.rotation.y = 0;
+    function advance(seconds) {
+      for (let i = 0; i < seconds * 30; i++) {
+        t += 1 / 30;
+        pose(c, 1 / 30);
+      }
+    }
+    // Force a sleeping turn, then a long stretch across the floor.
+    c.habit = { ...c.habit, sprawl: 0, bellyUp: 1, restless: 0 };
+    act(c, 'nap', 30);
+    if (c.sleepPlan.poses?.[0].kind !== 'sleepBack') throw Error('missing turn for ' + c.name);
+    advance(1.4);
+    for (let i = 0; i < 15; i++) {
+      advance(0.4);
+      for (const check of checks) check(c);
+      const left = V(-0.047, 0.019, -0.118).applyMatrix4(c.m[17]);
+      const right = V(0.047, 0.019, -0.118).applyMatrix4(c.m[21]);
+      if (left.distanceTo(right) < 0.045) throw Error('overlapping hind paws for ' + c.name);
+    }
+    c.habit.bellyUp = 0;
+    act(c, 'nap', 30);
+    advance(3);
+    for (const check of checks) check(c);
+  }
+}
+
+export function checkSeatedCare() {
+  const p = V(), q = V(), v = V();
+  // From below, isolate the last 3 mm above the floor under the haunches.
+  // Each opaque pixel covers 1 mm². Render the actual skin shader without
+  // the tail, guard hairs or contact shadow, which could hide a small gap.
+  const below = new T.OrthographicCamera(-0.11, 0.11, 0.05, -0.05, 0.1, 0.103);
+  below.position.set(0, -0.1, -0.172);
+  below.up.set(0, 0, 1);
+  below.lookAt(0, 0, -0.172);
+  const stage = new T.Scene(), target = new T.WebGLRenderTarget(220, 100);
+  const pixels = new Uint8Array(220 * 100 * 4);
+  function contactArea(c, geometry) {
+    const body = new T.SkinnedMesh(geometry, c.model.material);
+    body.bindMode = T.DetachedBindMode;
+    body.bind(c.model.skeleton, M());
+    // We advanced the pose several times within the same renderer frame.
+    body.skeleton.update();
+    body.frustumCulled = false;
+    stage.add(body);
+    const alpha = renderer.getClearAlpha();
+    renderer.setClearAlpha(0);
+    renderer.setRenderTarget(target);
+    renderer.render(stage, below);
+    renderer.readRenderTargetPixels(target, 0, 0, 220, 100, pixels);
+    renderer.setRenderTarget(null);
+    renderer.setClearAlpha(alpha);
+    stage.remove(body);
+    let area = 0;
+    for (let i = 3; i < pixels.length; i += 4) if (pixels[i]) area++;
+    return area;
+  }
+  function checkSkin(c, geometry, side, frame) {
+    const { position, skinIndex, skinWeight } = geometry.attributes;
+    const knee = joints[1][1].clone();
+    knee.x *= side;
+    knee.applyMatrix4(c.m[side > 0 ? 19 : 15]);
+    let seat = Infinity, top = -Infinity;
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i);
+      // Exclude the hind feet and tail: either could mask a floating rump.
+      const rump = p.z < -0.12 && p.y > 0.119 && p.y < 0.214;
+      const fold = side * p.x > 0.03 && p.z > -0.084 && p.z < -0.022 && p.y > 0.102 && p.y < 0.156;
+      if (!rump && !fold) continue;
+      q.set(0, 0, 0);
+      for (let j = 4 * i; j < 4 * i + 4; j++) {
+        const w = skinWeight.array[j];
+        if (w) q.addScaledVector(v.copy(p).applyMatrix4(c.m[skinIndex.array[j]]), w);
+      }
+      if (rump) seat = min(seat, q.y);
+      if (fold) top = max(top, q.y);
+    }
+    const label = [c.mode, c.id, side, frame, geometry === nearBody ? 'near' : 'far'];
+    if (!(seat > -0.001 && seat < 0.003)) throw Error('rump contact ' + [label, seat]);
+    if (c.scratch > 0.95 && !(abs(top - knee.y) < 0.012)) throw Error('stifle spike ' + [label, top, knee.y]);
+    if (frame === 59 || frame === 165) {
+      const area = contactArea(c, geometry);
+      if (area < 7500) throw Error('narrow seat ' + [label, area]);
+      const hip = p.set(0, 0.221, -0.129).applyMatrix4(c.m[0]);
+      const chest = q.set(0, 0.214, 0.115).applyMatrix4(c.m[2]);
+      if (chest.z - hip.z > 0.18) throw Error('weight too far forward ' + label);
+    }
+  }
+  for (const c of [cats[0], cats[3]]) {
+    c.dir = c.heading = c.lastDir = c.speed = c.actual = 0;
+    c.ground = c.flight = c.place = null;
+    for (const mode of ['wash', 'scratch']) for (const side of [-1, 1]) {
+      act(c, 'wait', 1);
+      pose(c, 1);
+      if (c.coatUniforms.seatPressure.value || c.shadow.position.z) throw Error('seat persisted after standing');
+      act(c, mode, mode === 'wash' ? 4.7 : 3.65);
+      c.careSide = side;
+      for (let frame = 1; frame <= 216; frame++) {
+        t += 1 / 60;
+        pose(c, 1 / 60);
+        if (frame === 21 && (c[mode] > 0.01 || c.coatUniforms.seatPressure.value < 0.75))
+          throw Error('paw lifted before sitting back');
+        if (![42, 54, 59, 105, 165, 216].includes(frame)) continue;
+        for (const g of [nearBody, farBody]) checkSkin(c, g, side, frame);
+      }
+    }
+  }
+  target.dispose();
+}
+
 export function checkSupport() {
   seed = 37;
   const [c, o] = cats;
@@ -75,10 +216,9 @@ export function checkSupport() {
 
   // Sample the actual skinned belly and paws, including the plumper build.
   const { position, skinIndex, skinWeight } = nearBody.attributes;
-  for (const plump of [0, 1]) {
-    c.plump = plump;
-    act(c, 'nap', 30);
-    c.sleepPlan.poses = null;
+  function checkRestContact(mode) {
+    act(c, mode, 30);
+    if (c.sleepPlan) c.sleepPlan.poses = null;
     for (let i = 0; i < 135; i++) {
       update(1 / 60);
       pose(c, 1 / 60);
@@ -98,7 +238,23 @@ export function checkSupport() {
       if (torso > 0.6) belly = min(belly, q.y);
       floor = min(floor, q.y);
     }
-    check(floor > -0.001 && belly < 0.014, 'floating or buried nap ' + [plump, floor, belly]);
+    check(floor > -0.001 && belly < 0.014, 'floating or buried ' + mode + ' ' + [c.plump, floor, belly]);
+  }
+  const start = c.p.clone();
+  for (const plump of [0, 1]) {
+    c.plump = plump;
+    checkRestContact('nap');
+    c.place = shelfSpots[0];
+    c.p.copy(c.place.top);
+    c.dir = c.heading = yaw(c.p, c.place.base);
+    checkRestContact('loaf');
+    for (let i = 0; i <= 16; i++) {
+      const tail = V(0, 0, -0.35 * i / 16).applyMatrix4(c.m[22 + i]);
+      check(abs(tail.z) < shelfDepth / 2 - 0.025 && abs(tail.x) < 0.16, 'tail outside the shelf resting area');
+    }
+    c.place = null;
+    c.p.copy(start);
+    c.loaf = 0;
   }
 
   // A whole gallop cycle, from hind drive to fore reach and collection.
@@ -145,7 +301,8 @@ export function checkTugFit() {
   cats.length = 2;
   count(2);
   const check = (ok, msg) => { if (!ok) throw Error(msg + ' at ' + t.toFixed(3)); };
-  for (const [size, sleeper] of [[0.84, null], [1.075, null], [0.84, a], [1.075, b]]) {
+  for (const [size, sleeper, wall] of [[0.84, null], [1.075, null], [0.84, a], [1.075, b], [1, null, true]]) {
+    if (wall) walkAreas = [{ left: -1, right: 1, back: -0.01, front: 1.5 }];
     for (const c of cats) disconnect(c);
     for (const c of cats) {
       c.size = c === a ? size : 1.915 - size;
@@ -156,12 +313,13 @@ export function checkTugFit() {
       c.partner = c === a ? b : a;
       c.lead = c === a;
       c.social = 'plush';
-      act(c, 'tug', 3.45);
+      act(c, 'tug', tugDuration);
     }
     const toy = a.plush = plushPiece('bear', plushModel('bear'));
     toy.claimedBy = a;
     const halves = [...toy.model.children];
-    let before;
+    const opening = [], turns = [], rolls = [];
+    let before, retreat;
     for (let i = 0; i < 220; i++) {
       const prev = toy.root.position.clone();
       if (sleeper && i === 108) napWithPlush(sleeper);
@@ -170,8 +328,19 @@ export function checkTugFit() {
       posePlush();
       if (sleeper && i >= 108 && i < 128)
         check(prev.distanceTo(toy.root.position) < 0.016, 'jump from tug to hug');
-      if (a.mode === 'tug' && i >= 30) {
+      if (a.mode === 'tug' && i >= 12) {
+        if (i < 60) opening.push(toy.root.position.z);
+        if (i === 94) {
+          retreat = a.p.z;
+          check(wall ? abs(retreat) < 0.001 : retreat < -0.07, 'wrong backing distance');
+        }
+        if (i === 158) check(a.p.z > retreat + 0.09, 'missing counterstep');
+        if (i >= 84 && i < 108) {
+          turns.push(V(0, 0, 1).transformDirection(a.m[39]).x);
+          rolls.push(V(0, 1, 0).transformDirection(a.m[39]).x);
+        }
         for (const [c, s] of [[a, -1], [b, 1]]) {
+          check(c.ground.filter(g => g.p.y < 0.002).length >= 2, 'lost footing in tug');
           const end = toy.root.localToWorld(V(0.066 * s, 0, 0));
           check(end.distanceTo(plushGrip(c)) < 0.012, 'detached mouth');
         }
@@ -182,6 +351,10 @@ export function checkTugFit() {
         before = null;
       }
     }
+    // From the shared bite, the carrier pulls first and the rival answers within a second.
+    const firstPull = min(...opening.slice(0, 12));
+    check(opening[0] - firstPull > 0.018 && max(...opening.slice(12)) - firstPull > 0.06, 'weak opening tug');
+    check(max(...turns) - min(...turns) > 0.48 && max(...rolls) - min(...rolls) > 0.4, 'missing head shake or twist');
     if (sleeper) {
       check(toy.claimedBy === sleeper && sleeper.plush === toy && sleeper.mode === 'plushNap',
         'wrong holder after tug');

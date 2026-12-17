@@ -2,16 +2,18 @@ import { readFile } from 'node:fs/promises';
 import { bundle } from '../scripts/bundle.mjs';
 import { checkRoom, checkCrowdedPair, checkCrowdFlow, checkNeckStability, checkFullRoom } from './room.mjs';
 import { checkStepJumps } from './jump-steps.mjs';
-import { checkDescent, checkProfiles } from './cats.mjs';
+import { checkDescent, checkProfiles, checkPawBalance } from './cats.mjs';
 import { checkWindow } from './window.mjs';
 import { checkClimate } from './climate.mjs';
+import { checkFinishes } from './finishes.mjs';
+import { checkShoji } from './shoji.mjs';
 import { checkPetting, checkThunder } from './reactions.mjs';
-import { checkSocialAffinity, checkSparContact } from './social.mjs';
-import { checkPlush, checkPlushNap, checkSnugHug, checkFavoriteSearch, checkSkyDrops } from './plush.mjs';
-import { checkSleep, checkSleepingPoses } from './sleep.mjs';
+import { checkSocialAffinity, checkSnuggleContact, checkSparContact, checkWrestle, checkPursuit, checkEncounters } from './social.mjs';
+import { checkPlush, checkTugOutcomes, checkPlushNap, checkSnugHug, checkFavoriteSearch, checkSkyDrops } from './plush.mjs';
+import { checkSleep, checkFurnitureRest, checkSleepingPoses } from './sleep.mjs';
 import { checkActivity } from './activity.mjs';
 import { checkClaws } from './claws.mjs';
-import { checkToyContact, checkLapping, checkSupport, checkTugFit } from './contact.mjs';
+import { checkToyContact, checkLapping, checkSleepingFeet, checkSeatedCare, checkSupport, checkTugFit } from './contact.mjs';
 
 // Exercise the real geometry in a separate browser page without exposing the
 // private rig, clock or these test functions in the downloadable simulator.
@@ -22,12 +24,17 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkNeckStability);
   await runScenario(browser, checkFullRoom);
   await runScenario(browser, checkRest);
+  await runScenario(browser, checkRolling);
   await runScenario(browser, checkSleep);
+  await runScenario(browser, checkFurnitureRest);
   await runScenario(browser, checkSleepingPoses);
+  await runScenario(browser, checkSleepingFeet);
+  await runScenario(browser, checkSeatedCare);
   await runScenario(browser, checkActivity);
   await runScenario(browser, checkRoom);
   await runScenario(browser, checkClaws);
   await runScenario(browser, checkPlush);
+  await runScenario(browser, checkTugOutcomes);
   await runScenario(browser, checkPlushNap);
   await runScenario(browser, checkSnugHug);
   await runScenario(browser, checkFavoriteSearch);
@@ -39,13 +46,252 @@ export async function checkRestRig(browser) {
   await runScenario(browser, checkStepJumps);
   await runScenario(browser, checkDescent);
   await runScenario(browser, checkProfiles);
+  await runScenario(browser, checkPawBalance);
   await runScenario(browser, checkEyes);
   await runScenario(browser, checkWindow);
   await runScenario(browser, checkClimate);
+  await runScenario(browser, checkFinishes);
+  await runScenario(browser, checkShoji);
   await runScenario(browser, checkPetting);
   await runScenario(browser, checkThunder);
   await runScenario(browser, checkSocialAffinity);
+  await runScenario(browser, checkSnuggleContact);
   await runScenario(browser, checkSparContact);
+  await runScenario(browser, checkWrestle);
+  await runScenario(browser, checkPursuit);
+  await runScenario(browser, checkEncounters);
+  await runScenario(browser, checkMotionViewer);
+}
+
+function checkMotionViewer() {
+  function check(ok, message) {
+    if (!ok) throw Error(message);
+  }
+  // Neither a single-cat household nor modified bonds should alter the examples.
+  count(1, false);
+  setAffinity(0, 1, -0.8);
+  setAffinity(0, 2, 0.9);
+  startHand(cats[0]);
+  const live = cats, areas = walkAreas, clock = t, random = seed, hand = handCat;
+  const state = () => JSON.stringify([
+    [...affinityMap], [...changedBonds], journals, pets, cats.map(c => [c.mode, c.p, c.partner?.id, c.root.visible]),
+    foodLeft, milkLeft, shots, vel, mouseDir, scamper, nuisanceSeed, handMat.opacity, ballOwner?.id,
+    plushPool.length, cottonPuffs.length, plushRoom.children.map(o => [o.uuid, o.visible, o.position]),
+    [ball, ballAO, mouseToy, visitor, stalk, milk, milkLiquid, food, bits, wandRig, handRig, handMesh]
+      .map(o => [o.visible, o.position, o.quaternion, o.scale, o.material?.opacity]),
+  ]);
+  const before = state();
+  const kinds = [...document.querySelectorAll('[data-pass]')].map(b => b.dataset.pass);
+  check(new Set(kinds).size === kinds.length && Object.keys(motionClips).every(k => kinds.includes(k)), 'missing clip');
+  let hold;
+  for (const kind of ['wrestle', ...kinds]) {
+    beginReview(kind);
+    const frames = review.frames, phases = frames.map(f => f[0].phase);
+    check(frames.length > 60 && phases.every(Boolean), kind + ' missing phases');
+    for (const frame of frames) for (const f of frame) {
+      check(f.bones.every(Number.isFinite) && Number.isFinite(f.p.lengthSq()), kind + ' invalid pose');
+      if (f.props) for (const [p, q, s] of f.props)
+        check(Number.isFinite(p.lengthSq() + q.lengthSq() + s.lengthSq()), kind + ' invalid prop');
+    }
+    if (kind === 'snuggle') {
+      const [a, b] = frames.at(-1);
+      check(phases.includes('背中を寄せる') && range(a.p, b.p) < 0.25, 'no contact during nap');
+    }
+    if (kind === 'tug') {
+      const tear = phases.indexOf('縫い目が裂ける');
+      check(tear > 0 && frames.length - tear > 36, 'missing tear or recoil');
+      const [, , front, back, left, right, puff] = review.stage.objects;
+      const seam = () => [front, back].map(part => part.getWorldPosition(V()));
+      let split;
+      for (const i of [tear + 14, tear - 1, tear, tear + 14]) {
+        seekReview(i);
+        showReview(0);
+        check([left, right, puff].every(o => o.visible === (i >= tear)), 'cotton out of sync with seam');
+        const [a, b] = seam();
+        if (i <= tear) check(a.distanceTo(b) < 0.001, 'seam jumped when scrubbing');
+        else {
+          check(a.distanceTo(b) > 0.1 && puff.children.some(p => p.position.y > 0.035), 'missing scraps or cotton');
+          const snapshot = JSON.stringify(propFrame(review.stage.objects));
+          if (split) check(split === snapshot, 'different scraps on rewind');
+          split = snapshot;
+        }
+      }
+    }
+    if (kind === 'pursue') check(phases.includes('逃げる猫が振り返る'), 'missing glance in chase');
+    if (kind === 'groom') check(phases.includes('頬を寄せ直す'), 'no grooming pause');
+    if (kind === 'spat') {
+      let at = -1;
+      for (const phase of ['払いのける', 'もう一度ちょっかい', '怒って叩き返す', '怒られて逃げる',
+        '追いついて向き合う', '猫パンチの応酬', '肩に前足を掛ける', '後ろ足で蹴り返す', 'にらみ合う']) {
+        const next = phases.indexOf(phase);
+        check(next > at, 'missing escalation phase ' + phase);
+        at = next;
+      }
+    }
+    if (kind === 'stretch') {
+      const toes = [-1, 1].map(s => V(s * 0.044, 0.016, 0.137).applyMatrix4(
+        M().fromArray(frames[60][0].bones, (s > 0 ? 13 : 9) * 16)));
+      check(abs(toes[1].z - toes[0].z + 0.056 * actors[0].pawBias) < 0.005, 'wrong stretching paw');
+    }
+    if (kind === 'spar' || kind === 'wrestle') {
+      check(review.hz === 120 && review.speed === 1, 'fight playback speed');
+      // Verify the poses in the recording, including the answering cat.
+      for (const [i, frame] of review.impacts.entries()) {
+        if (frame < 0) continue;
+        const actor = i % 2;
+        const side = (actor ? 1 : -1) * (i < 3 ? 1 : -1);
+        const toe = V(side * 0.044, 0.016, 0.137).applyMatrix4(
+          M().fromArray(frames[frame][actor].bones, (side > 0 ? 13 : 9) * 16));
+        check(toe.y > 0.19 && toe.z > 0.24, 'missing strike ' + i + ' in ' + kind);
+      }
+    }
+    if (kind === 'spar') {
+      check(phases.includes('上体を起こす'), 'missing upright volley');
+      const [first, , , rise, , , last] = review.impacts;
+      for (const actor of [0, 1]) {
+        const bone = (i, j) => M().fromArray(frames[i][actor].bones, 16 * j);
+        const chest = i => V(0, 0.214, 0.115).applyMatrix4(bone(i, 2)).y;
+        const feet = i => [-1, 1].map(s => V(s * 0.047, 0.019, -0.118).applyMatrix4(bone(i, s > 0 ? 21 : 17)));
+        const stance = feet(rise);
+        for (let i = first; i < frames.length; i++) {
+          const rear = feet(i);
+          check(min(...rear.map(p => p.y)) < 0.022, 'both hind paws airborne in spar');
+          if (i < rise || i > last) continue;
+          check(chest(i) > chest(first) + 0.06, 'chest did not rise');
+          check(rear.every((p, j) => p.distanceTo(stance[j]) < 0.003), 'hind paws sliding under raised chest');
+          for (const s of [-1, 1])
+            check(V(s * 0.044, 0.019, 0.127).applyMatrix4(bone(i, s > 0 ? 13 : 9)).y > 0.13, 'dropped guard');
+        }
+      }
+    }
+    if (kind === 'wrestle') {
+      const i = phases.indexOf('肩に前足を掛ける');
+      check(i > 0 && phases.indexOf('横に転がる') > i && phases.indexOf('後ろ足で蹴り返す') > i &&
+        phases.at(-1) === 'にらみ合う', 'incomplete replay');
+      const frame = frames[i + 45][1];
+      if (hold) check(frame.bones.every((n, j) => n === hold[j]), 'different poses on replay');
+      hold = frame.bones;
+    }
+    if (kind === 'ball' || kind === 'mouse') {
+      check(phases.includes('前足で弾く') && frames[0][0].props[0][0].distanceTo(frames.at(-1)[0].props[0][0]) > 0.2,
+        kind + ' did not move');
+    }
+    if (kind === 'knock' || kind === 'bump') {
+      const height = frame => frame[0].props[1][0].y;
+      check(height(frames[0]) - height(frames.at(-1)) > 0.45, kind + ' did not fall');
+    }
+    if (kind === 'pet' || kind === 'punch' || kind === 'carry') {
+      const idx = Math.floor(frames.length / 2);
+      seekReview(idx);
+      showReview(0);
+      const mid = propFrame(review.stage.objects);
+      seekReview(0);
+      showReview(0);
+      seekReview(idx);
+      showReview(0);
+      check(JSON.stringify(mid) === JSON.stringify(propFrame(review.stage.objects)), kind + ' scrub drift');
+    }
+    check(t === clock && seed === random && cats === live && areas === walkAreas && handCat === hand, kind + ' changed room');
+  }
+  // Check both resting sides. The navigation point alone misses a sliding skeleton.
+  $('reviewCat').value = 0;
+  for (const id of [1, 2]) {
+    $('reviewPartner').value = id;
+    beginReview('tease');
+    const frames = review.frames;
+    const swat = frames.findIndex(([a]) => a.phase === '払いのける');
+    check(swat > 0 && frames.at(-1)[0].phase === '離れる', 'incomplete paw visit');
+    let start;
+    for (const [a, b] of frames) {
+      const hip = V(0, 0.221, -0.129).applyMatrix4(M().fromArray(b.bones))
+        .multiplyScalar(actors[1].size).applyAxisAngle(V(0, 1, 0), b.yaw).add(b.p);
+      start ??= hip;
+      check(range(hip, start) < 0.002, 'resting hip slid during paw visit');
+      check((a.p.x - b.p.x) * restingPaw(actors[1]) > 0, 'visitor crossed resting cat');
+    }
+    seekReview(0);
+    showReview(0);
+    const eye = camera.position.clone();
+    seekReview(swat);
+    showReview(0);
+    check(camera.position.distanceTo(eye) < 0.001, 'camera followed visitor during swat');
+    const ordinary = min(...frames.map(([a, b]) => range(a.p, b.p)));
+    const pad = (a, c, s) => V(s * 0.044, 0.019, 0.127)
+      .applyMatrix4(M().fromArray(a.bones, (s > 0 ? 13 : 9) * 16))
+      .multiplyScalar(c.size).applyAxisAngle(V(0, 1, 0), a.yaw).add(a.p);
+    const pawGap = (a, b) => {
+      const target = pad(b, actors[1], restingPaw(actors[1]));
+      return min(...[-1, 1].map(s => pad(a, actors[0], s).distanceTo(target)));
+    };
+    check(frames.every(([a, b]) => pawGap(a, b) > 0.035), 'paws crossed during a single tap');
+    for (const kind of ['burst', 'tiptoe']) {
+      beginReview(kind);
+      const clip = review.frames, start = clip.findIndex(([a]) => a.phase !== '寝ている猫に寄る');
+      const pivot = clip.findIndex(([a]) => a.phase === '身をひるがえす');
+      check(review.speed === 1 && start > 0 && pivot > start, kind + ' missing approach or escape');
+      const contacts = [];
+      let touching = false;
+      for (let i = start; i < pivot; i++) {
+        const [a, b] = clip[i];
+        const gap = pawGap(a, b);
+        check(gap > 0.035, kind + ' paws crossed during the reply');
+        const near = gap < 0.061;
+        if (near && !touching) contacts.push(i);
+        touching = near;
+        check(range(b.p, clip[0][1].p) < 0.001, kind + ' moved the resting cat');
+      }
+      check(abs(ang(clip[pivot][0].yaw - clip[start][0].yaw)) > 0.5, kind + ' waited upright before escaping');
+      if (kind === 'burst') {
+        const gaps = contacts.slice(1).map((frame, i) => frame - contacts[i]);
+        check(contacts.length === 5 && gaps[0] > gaps[2] && gaps[2] > 30 &&
+          gaps[1] < 16 && gaps[3] < 16, 'expected one probe, then two pairs ' + contacts);
+        const windup = (strike) => {
+          const [a] = clip[contacts[strike] - 5];
+          return [-1, 1].map(s => V(s * 0.044, 0.019, 0.127)
+            .applyMatrix4(M().fromArray(a.bones, (s > 0 ? 13 : 9) * 16)))
+            .sort((p, q) => q.y - p.y)[0];
+        };
+        const high = windup(0), side = windup(1);
+        check(high.y > side.y + 0.075 && abs(side.x) > abs(high.x) + 0.085,
+          'vertical and sideways strikes used the same windup');
+        for (const i of [0, 2]) {
+          const [a] = clip[Math.round((contacts[i] + contacts[i + 1]) / 2)];
+          check(a.phase === '反応をうかがう', 'no pause to watch the other cat');
+          for (const s of [-1, 1]) check(pad(a, actors[0], s).y < 0.045, 'held paw up during pause');
+        }
+      } else {
+        check(contacts.length === 1 && contacts[0] - start > 45, 'expected one long slow reach');
+        const [a, b] = clip[contacts[0]];
+        check(range(a.p, b.p) > ordinary + 0.025, 'cautious visitor came too close');
+      }
+    }
+    // Inspect the recorded bones in the sleeper's frame, independently of
+    // the approach goal. The crown and cheek share a bone but not a target.
+    const s = restingPaw(actors[1]);
+    for (const [part, bone, point, lo, hi] of [
+      ['paw', s > 0 ? 13 : 9, V(s * 0.044, 0.019, 0.127), 0.035, 0.061],
+      ['hind', s > 0 ? 21 : 17, V(s * 0.047, 0.019, -0.118), 0.035, 0.061],
+      ['rump', 0, V(0, 0.221, -0.129), 0.085, 0.12],
+      ['body', 1, V(0, 0.214, -0.007), 0.08, 0.113],
+      ['head', 39, V(s * 0.023, 0.048, 0.009), 0.02, 0.05],
+      ['face', 39, V(s * 0.044, -0.022, 0.042), 0.02, 0.05],
+    ]) {
+      $('reviewTarget').value = part;
+      beginReview('tease');
+      const clip = review.frames;
+      const start = clip.findIndex(([a]) => a.phase === '前足を伸ばす');
+      check(start > 0 && clip.at(-1)[0].phase === '離れる', 'incomplete visit to ' + part);
+      const [a, b] = clip[start + 33];
+      const target = point.applyMatrix4(M().fromArray(b.bones, bone * 16));
+      const gap = min(...[-1, 1].map(hand => pad(a, actors[0], hand)
+        .sub(b.p).applyAxisAngle(V(0, 1, 0), -b.yaw).divideScalar(actors[1].size).distanceTo(target)));
+      check(gap > lo && gap < hi, part + ' missed or buried the paw ' + gap);
+      check(clip.every(([, host]) => range(host.p, b.p) < 0.001), part + ' displaced the sleeper');
+    }
+    $('reviewTarget').value = 'paw';
+  }
+  endReview();
+  check(state() === before, 'replay changed household, cats or props');
 }
 
 function checkStartup() {
@@ -107,6 +353,62 @@ function checkEyes() {
         }
       }
     }
+  }
+}
+
+function checkRolling() {
+  seed = 17;
+  const check = (ok, msg) => { if (!ok) throw Error(msg + ' at ' + t.toFixed(3)); };
+  for (const c of [cats[0], cats[3]]) {
+    for (const other of cats) if (other !== c) other.p.set(2, 0, 1);
+    c.p.set(0, 0, 0);
+    c.dir = c.heading = c.root.rotation.y = 0;
+    c.blink = Infinity;
+    const side = c.id % 2 ? -1 : 1;
+    const axis = (i) => V(0, 1, 0).transformDirection(c.m[i]);
+    const paw = (s) => V(s * 0.044, 0.019, 0.127).applyMatrix4(c.m[s > 0 ? 13 : 9]);
+    const until = (age) => {
+      while (t - c.since < age - 1e-6) {
+        const head = axis(39);
+        t += 1 / 60;
+        pose(c, 1 / 60);
+        check(axis(39).dot(head) > 0.95, 'head snapped during roll');
+      }
+    };
+    act(c, 'wait', 1);
+    until(1);
+    act(c, 'roll', 24);
+    const cross = c.rollPlan.find((m) => m.kind === 'across');
+    const peek = c.rollPlan.find((m) => m.kind === 'peek');
+    check(cross && peek && cross.start < 4.2 && peek.start < 11, 'missing first bout or look');
+    check(c.rollPlan.filter((m) => ['across', 'turn', 'rub'].includes(m.kind)).length >= 4, 'too few turns');
+    until(cross.start);
+    check(axis(2).x * side < -0.9 && paw(-side).y < 0.034, 'wrong starting flank');
+    until(cross.start + cross.length * 0.23);
+    check(axis(2).y < -0.98 && axis(0).x * side < -0.35 && axis(39).x * side > 0.3, 'head and hips turned together');
+    until(cross.start + cross.length * 0.49);
+    check(axis(2).x * side > 0.9 && paw(side).y < 0.034 && paw(-side).y > 0.04, 'did not change supporting paw');
+    until(cross.start + cross.length * 0.735);
+    check(axis(2).y < -0.98 && axis(0).x * side > 0.35, 'did not roll back');
+    until(cross.start + cross.length);
+    check(axis(2).x * side < -0.9 && paw(-side).y < 0.034, 'did not return to first flank');
+    until(peek.start);
+    const face = V(0, 0, 1).transformDirection(c.m[39]), lower = paw(-side), cheek = c.head.y;
+    until(peek.start + peek.length * 0.28);
+    check(face.angleTo(V(0, 0, 1).transformDirection(c.m[39])) > 0.17 && c.eyeOpen > 0.45, 'no glance before head lift');
+    until(peek.start + peek.length * 0.64);
+    check(c.head.y > cheek + 0.024 && paw(-side).distanceTo(lower) < 0.006, 'expected head lift with resting paw');
+    act(c, 'wait', 1);
+    until(1);
+    act(c, 'roll', 20);
+    const next = c.rollPlan.find((m) => m.kind === 'across');
+    until(next.start + next.length * 0.5);
+    act(c, 'wait', 1);
+    until(1);
+    check(!c.recline && axis(2).y > 0.98, 'interrupted far flank did not unwind');
+    cats[1].p.set(-side * 0.36, 0, 0);
+    const crowded = planRoll(c, 24);
+    check(!crowded.some((m) => m.kind === 'across') && crowded.some((m) => m.kind === 'rub'), 'rolled into neighbour');
   }
 }
 
@@ -220,8 +522,10 @@ function checkRest() {
       for (const cat of cats) pose(cat, 1 / 60);
     }
   };
-  for (const mode of ['roll', 'nap']) {
-    const side = mode === 'roll' ? -1 : 1;
+  for (const posture of ['roll', 'curled', 'side']) {
+    const mode = posture === 'roll' ? 'roll' : 'nap';
+    const side = posture === 'curled' ? 1 : -1;
+    host.habit = mode === 'roll' ? laidBack : { ...laidBack, sprawl: +(posture === 'side'), bellyUp: 0 };
     for (const cat of cats) {
       resetSlip(cat);
       cat.ground = null;
@@ -242,7 +546,7 @@ function checkRest() {
     advance(47);
     const paw = host.paws[side > 0 ? 1 : 0];
     check(side * paw.position.x > 0.16 && host.head.y > 0.096, 'no paw or head response');
-    check((mode === 'nap' ? host.curl : host.recline) > 0.95, 'host stood up to swat');
+    check((posture === 'curled' ? host.curl : host.recline) > 0.95, 'host stood up to swat');
     advance(44);
     check(!host.partner && !visitor.partner && visitor.mode === 'walk', 'pair did not separate');
     check(!pair(visitor, 'tease'), 'immediate repeat visit');
@@ -262,6 +566,7 @@ function checkRest() {
     disconnect(visitor);
     check(host.mode === mode && !host.partner && host.since === since, 'recall woke the host');
   }
+  host.habit = laidBack;
   select(host);
   doAction('walk', V(0, 0, 1));
   advance(90);

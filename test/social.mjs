@@ -64,6 +64,49 @@ export function checkSparContact() {
         throw Error('canine should hang behind the upper lip');
     }
   }
+  // Compare the same pair and start times in two moods. Choosing the whole
+  // exchange once should not advance the room's random number stream.
+  const initialTime = t, initialSeed = seed;
+  const counters = new Set(), warnings = new Set(), hands = new Set(), stances = new Set();
+  function sample(play) {
+    const [first, second] = cats.map(c => ({ ...c, sparPaw: -1, needs: { play, sleep: 1 - play } }));
+    let punches = 0, kicks = 0;
+    const lengths = new Set(), bursts = new Set();
+    for (let i = 0; i < 48; i++) {
+      t = initialTime + i * 0.821;
+      const { beats, warnings: [one, two], bout, rise } = planSpar(first, second);
+      stances.add(!!rise);
+      warnings.add(one.start < two.start);
+      hands.add(beats.at(-1).hand);
+      let pause = 0;
+      for (let j = 1; j < beats.length; j++) {
+        const gap = beats[j].at - beats[j - 1].at;
+        if (gap >= 0.39) {
+          if (pause || gap > 0.69) throw Error('extra break between volleys');
+          pause = j;
+        } else if (gap < 0.129 || gap > 0.181 || beats[j].lead === beats[j - 1].lead) {
+          throw Error('unanswered or mistimed stroke');
+        }
+      }
+      if (pause < 2 || pause > 4 || beats.length - pause < 2 || beats.length - pause > 5)
+        throw Error('expected two short volleys');
+      if (rise && (rise.at !== beats[pause].at || rise.lead !== beats[pause].lead))
+        throw Error('reared up outside the pause');
+      counters.add(bout.counter);
+      lengths.add(beats.length);
+      bursts.add(bout.kicks.length);
+      punches += beats.length;
+      kicks += bout.kicks.length;
+    }
+    if (lengths.size < 2 || bursts.size < 2) throw Error('identical exchanges across encounters');
+    return { punches, kicks };
+  }
+  const sleepy = sample(0), playful = sample(1);
+  t = initialTime;
+  if (seed !== initialSeed || playful.punches <= sleepy.punches || playful.kicks <= sleepy.kicks ||
+      counters.size !== 2 || warnings.size !== 2 || hands.size !== 2 || stances.size !== 2)
+    throw Error('missing sparring variation or shared random state changed');
+
   // Vary the approach distance at the crossing, then meet head-on with unequal builds.
   for (const [x, z, sizeA, sizeB] of [
     [-0.4, -0.45, 1, 1.05],
@@ -84,7 +127,8 @@ export function checkSparContact() {
       go(c, ahead(c.p, c.dir, 1));
     }
     if (!pair(a, 'spar', true)) throw Error('could not start sparring');
-    const hits = [0, 0];
+    const paws = [[], []], displays = [];
+    let plan, hits = 0;
     for (let frame = 0; frame < 600 && a.partner; frame++) {
       update(dt);
       for (const c of cats) {
@@ -96,17 +140,595 @@ export function checkSparContact() {
         if (c.mode === 'meet' && angle > PI / 2) throw Error('circled meeting spot');
         if (c.mode !== 'spar') continue;
         const age = t - c.since;
-        if (age >= 0.75 && age - dt < 0.75) checkDisplay(c);
-        const action = interaction(c, age);
-        if (action.reach < 0.999) continue;
+        plan ??= c.sparPlan;
+        if (!plan || c.sparPlan !== plan) throw Error('sparring clocks diverged');
+        const action = interaction(c, age, dt);
+        const peak = action.warning.start + 0.43;
+        if (age >= peak && age - dt < peak) {
+          checkDisplay(c);
+          displays.push({ age, hip: V(0, 0.19, -0.12).applyMatrix4(c.m[0]) });
+        }
+        const samples = paws[c.id];
+        samples.push([-1, 1].map(s => V(s * 0.044, 0.016, 0.137).applyMatrix4(c.m[s > 0 ? 13 : 9])));
+        const beat = plan.beats[hits];
+        if (!beat || age < beat.at || beat.lead !== c.lead) continue;
+        if (age - dt > beat.at || action.reach < 0.999 || action.paw !== c.sparPaw * beat.hand || action.kind !== beat.kind)
+          throw Error('missed scheduled stroke');
         if (angle > 0.06) throw Error('sparring cat turned away');
         const gap = pawGap(c, action.paw);
         if (!(gap < 0.004 && gap > -0.012)) throw Error(c.name + ' ' + action.kind + ' paw gap ' + gap);
-        if (interaction(c, age - dt).reach < 0.999) hits[c.id]++;
+        const bone = action.paw > 0 ? 13 : 9;
+        const palm = V(0, -1, 0).transformDirection(c.m[bone]);
+        const alignment = beat.kind === 'bat' ? -action.paw * palm.x : -palm.y;
+        if (alignment < 0.55) throw Error('pad facing away from ' + beat.kind);
+        const wrist = V(action.paw * 0.044, 0.057, 0.119).applyMatrix4(c.m[bone - 1]);
+        const hand = V(action.paw * 0.044, 0.019, 0.127).applyMatrix4(c.m[bone]).sub(wrist);
+        if (abs(hand.length() - 0.039) > 0.001 || hand.angleTo(V(0, 0, 1).transformDirection(c.m[bone])) > 0.06)
+          throw Error('toes bent away from the wrist');
+        if (interaction(c, beat.at - dt).reach >= 0.999) throw Error('held the paw against the face');
+        const k = action.paw > 0 ? 1 : 0;
+        // The scheduled impact can fall between frames. Sample two full
+        // frames before impact, interpolating between the two earlier poses.
+        const before = samples.at(-3)[k].clone().lerp(samples.at(-4)[k], (age - beat.at) / dt);
+        const d = samples.at(-1)[k].clone().sub(before);
+        if (action.kind === 'bat' && -action.paw * d.x < max(0.08, 1.5 * abs(d.z)))
+          throw Error('swat did not come in from the side');
+        if (action.kind === 'poke' && d.y > -0.018) throw Error('no downward stroke');
+        if (interaction(c, beat.at + 0.11).reach > 0.02) throw Error('slow withdrawal');
+        hits++;
       }
     }
-    if (hits[0] !== 4 || hits[1] !== 3) throw Error('incomplete exchange: ' + hits);
+    if (hits !== plan.beats.length || a.sparPlan || b.sparPlan) throw Error('incomplete exchange: ' + hits);
+    if (displays.length !== 2 || displays[1].age - displays[0].age < 0.22 ||
+        abs(displays[0].hip.y - displays[1].hip.y) < 0.018 ||
+        abs(abs(displays[0].hip.x) - abs(displays[1].hip.x)) < 0.02)
+      throw Error('mirrored warning poses ' + JSON.stringify(displays));
   }
+}
+
+export function checkWrestle() {
+  seed = 28;
+  const [a, third, b] = cats;
+  cats = [a, b];
+  homeOrder.splice(0, 3, 0, 2, 1);
+  count(2, false);
+  function check(ok, msg) {
+    if (!ok) throw Error(msg + ' at ' + t.toFixed(2));
+  }
+  function step(n = 1) {
+    while (n--) {
+      update(1 / 60);
+      for (const c of cats) {
+        pose(c, 1 / 60);
+        c.root.updateMatrixWorld();
+      }
+    }
+  }
+  function start(lead, side, left = 1, right = 1) {
+    latest = -1e9;
+    for (const c of cats) {
+      disconnect(c);
+      resetSlip(c);
+      c.ground = c.place = c.flight = null;
+      c.speed = c.actual = c.curl = c.recline = c.sit = c.stretch = 0;
+      c.size = c === a ? left : right;
+      c.root.scale.setScalar(c.size);
+      c.model.geometry = modelHigh;
+      c.p.set(c === a ? -0.59 : 0.59, 0, 0.13);
+      c.dir = c.heading = c.root.rotation.y = c.lastDir = c === a ? PI / 2 : -PI / 2;
+      c.socialCooldown = t + 30;
+      act(c, 'wait', 6);
+    }
+    select(lead);
+    doAction('spar');
+    lead.sparPaw = lead.partner.sparPaw = side;
+    for (let i = 0; i < 500 && !lead.wrestle; i++) step();
+    check(a.wrestle && a.wrestle === b.wrestle && t - a.since >= a.sparPlan.duration, 'exchange cut short or no shared clock');
+  }
+  const { position, skinIndex } = nearBody.attributes, p = V();
+  function contact(c, front, s) {
+    const other = c.partner, toe = joints[front ? 0 : 1][3];
+    const pad = V(s * toe.x, 0.016, toe.z + 0.006).applyMatrix4(c.m[(front ? 9 : 17) + (s > 0 ? 4 : 0)]);
+    other.root.worldToLocal(c.root.localToWorld(pad));
+    let gap = Infinity;
+    for (let i = 0; i < position.count; i++) {
+      const bone = skinIndex.getX(i);
+      if (bone > 5 || bone < (front ? 4 : 2)) continue;
+      other.model.applyBoneTransform(i, p.fromBufferAttribute(position, i));
+      gap = min(gap, pad.distanceTo(p) * other.size);
+    }
+    return gap;
+  }
+  function checkLimbs(c, frame) {
+    const head = c.partner.root.localToWorld(c.partner.head.clone());
+    const feet = [];
+    for (let leg = 0; leg < 4; leg++) {
+      const side = leg % 2 ? 1 : -1;
+      let from;
+      for (const [j, ref] of joints[leg < 2 ? 0 : 1].entries()) {
+        const p = V(side * ref.x, ref.y, ref.z).applyMatrix4(c.m[6 + leg * 4 + j]);
+        c.root.localToWorld(p);
+        if (from) {
+          const nearest = new T.Line3(from, p).closestPointToPoint(head, true, V());
+          check(nearest.distanceTo(head) > 0.04 * c.partner.size, 'leg through head ' + leg + ' frame ' + frame);
+        }
+        from = p;
+      }
+      feet.push(from);
+    }
+    return feet;
+  }
+  for (const [initiator, side, left, right, play, plump] of [
+    [a, 1, 1, 1, 0, 1], [b, -1, 0.84, 1.075, 1, 0], [a, -1, 0.84, 1.075, 0, 1],
+    [a, 1, 1, 1, 1, 0], [b, -1, 0.84, 1.075, 0, 0],
+  ]) {
+    for (const c of cats) {
+      c.plump = plump;
+      c.needs.play = play;
+      c.needs.sleep = 1 - play;
+    }
+    start(initiator, side, left, right);
+    const lead = a.lead ? a : b, other = lead.partner;
+    const { kicks, duration } = lead.wrestle;
+    check(!other.lead && lead.wrestle.counter === (initiator !== lead), 'wrong cat grappled first');
+    const initial = lead.dir;
+    let planted, checked = 0;
+    for (let i = 0; i < Math.floor((duration - 0.02) * 60); i++) {
+      check(a.p.x < b.p.x && a.partner === b && b.partner === a, 'swapped sides or separated early');
+      check(a.root.localToWorld(a.head.clone()).distanceTo(b.root.localToWorld(b.head.clone())) > 0.1, 'heads crossed');
+      const feet = checkLimbs(lead, i);
+      checkLimbs(other, i);
+      const u = lead.grip.u;
+      if (i === 42) planted = feet;
+      if (i > 42 && u <= 1.21)
+        check([2, 3].every(j => feet[j].distanceTo(planted[j]) < 0.003), 'sliding rear support');
+      if (i === 17) {
+        check(!other.grip.roll && cats.every((c) => contact(c, true, side) < 0.024), 'missing shoulder hold');
+      }
+      if (i === 39) {
+        check(side * ang(lead.dir - initial) > 0.35 && side * ang(other.dir - initial - PI) < -0.3, 'no pivot');
+      }
+      const nextKick = kicks[checked];
+      if (nextKick && i === Math.round((nextKick[1] + nextKick[2]) / 2 * 60)) {
+        const paw = checked++ % 2 ? -side : side;
+        check(cats.every((c) => contact(c, true, side) < 0.024), 'lost shoulder hold');
+        check(contact(other, false, paw) < 0.025 && contact(other, false, -paw) > 0.055, 'missed kick');
+      }
+      if (i % 6 === 0 || (i >= 42 && u <= 1.21)) for (const c of cats) {
+        let lowest = Infinity;
+        for (let j = 0; j < position.count; j++) {
+          c.model.applyBoneTransform(j, p.fromBufferAttribute(position, j));
+          check(p.y >= -0.002, 'sank below floor');
+          if (skinIndex.getX(j) <= 2) lowest = min(lowest, p.y);
+        }
+        if (c === other && i >= 42 && u <= 1.21) check(lowest < 0.014, 'floating flank');
+      }
+      if (u > 1.75) check(range(a.p, b.p) > 0.65 && abs(ang(a.dir - yaw(a.p, b.p))) < 0.1, 'no face-off');
+      const x = a.p.clone(), y = b.p.clone();
+      step();
+      check(max(range(x, a.p), range(y, b.p)) < 0.029, 'teleport');
+    }
+    check(checked === kicks.length, 'missed kick timing');
+    step(9);
+    check(cats.every((c) => !c.wrestle && !c.partner), 'did not release');
+  }
+  start(a, 1);
+  step(52);
+  select(b);
+  doAction('call');
+  step(20);
+  check(cats.every((c) => !c.wrestle && !c.partner && !c.grip), 'stuck after recall');
+  start(b, -1);
+  step(61);
+  count(1, false);
+  step(20);
+  check([a, b].every((c) => !c.wrestle && !c.partner && !c.grip), 'stuck during departure');
+
+  // The original exchange must still end normally when the extension is unsafe.
+  a.partner = b;
+  b.partner = a;
+  a.mode = b.mode = 'spar';
+  a.manualSpar = true;
+  a.lead = true;
+  a.sparPaw = 1;
+  a.p.set(-0.26, 0, 0);
+  b.p.set(0.26, 0, 0);
+  b.exit = null;
+  for (const key of ['foodFight', 'place', 'flight', 'exit']) {
+    b[key] = true;
+    tryWrestle(a, b);
+    check(!a.wrestle, 'unexpected bout with ' + key);
+    b[key] = null;
+  }
+  third.p.set(0.4, 0, 0);
+  third.root.visible = true;
+  cats.push(third);
+  tryWrestle(a, b);
+  check(!a.wrestle, 'blocked escape');
+  cats.pop();
+  const areas = walkAreas;
+  walkAreas = [{ left: -0.3, right: 0.3, back: -1, front: 1 }];
+  tryWrestle(a, b);
+  check(!a.wrestle, 'escape through furniture');
+  walkAreas = areas;
+  a.manualSpar = false;
+  seed = 1;
+  tryWrestle(a, b);
+  check(!a.wrestle, 'every exchange escalates');
+  seed = 2000;
+  tryWrestle(a, b);
+  check(a.wrestle, 'no spontaneous bout');
+  third.p.copy(a.wrestle.first.away);
+  cats.push(third);
+  moveWrestlers(a, b);
+  check(!a.partner && !b.partner && !a.wrestle && !b.wrestle, 'late obstruction did not interrupt bout');
+}
+
+export function checkPursuit() {
+  seed = 77;
+  latest = -1e9;
+  cats.length = 2;
+  count(2, false);
+  const [a, b] = cats, dt = 1 / 60;
+  const check = (ok, msg) => { if (!ok) throw Error(msg); };
+  function start(play) {
+    for (const c of cats) {
+      disconnect(c);
+      resetSlip(c);
+      c.p.set(c === a ? -1.42 : -0.52, 0, 0.02);
+      c.dir = c.heading = c.root.rotation.y = c.lastDir = PI / 2;
+      c.ground = null;
+      c.speed = c.actual = 0;
+      act(c, 'wait', 6);
+      c.needs.play = play;
+      c.needs.sleep = 1 - play;
+      c.socialCooldown = t + 30;
+      pose(c, 1);
+    }
+    setAffinity(a, b, 0.8);
+    check(pair(a, 'pursue', true), 'invitation failed');
+  }
+  let swap = false, turn = false, glance = false, short = false;
+  for (let k = 0; k < 12; k++) {
+    start(k % 2);
+    const plan = a.pursuit;
+    for (let i = 0; i < 510 && a.partner; i++) {
+      const p = a.p.clone(), q = b.p.clone();
+      t += dt;
+      stepGroup(dt);
+      for (const c of cats) pose(c, dt);
+      check(max(range(a.p, p), range(b.p, q)) < 0.05 && valid(a.p) && valid(b.p), 'jumped or left floor');
+      if (!a.partner) break;
+      check(a.pursuit === plan && b.pursuit === plan && range(a.p, b.p) > 0.42, 'lost partner or collided');
+      const runner = a.mode === 'flee' ? a : b;
+      check(runner.mode === 'flee' && runner.partner.mode === 'pursue', 'roles diverged');
+      if (runner === a) swap = true;
+      if (plan.index && runner === b) turn = true;
+      if (abs(pursuitGlance(runner)) > 0.75 && abs(runner.look) > 0.45) glance = true;
+    }
+    if (!plan.index) short = true;
+    check(cats.every(c => !c.partner && !c.pursuit) && t - plan.start < 8.1, 'stuck in pursuit');
+  }
+  check(swap && turn && glance && short, 'no variation in the chase');
+  start(1);
+  select(b);
+  doAction('call');
+  check(cats.every(c => !c.partner && !c.pursuit), 'stale pursuit after recall');
+  const saved = seed;
+  setAffinity(a, b, -0.8);
+  for (let i = 0; i < 40; i++) {
+    t += 0.56;
+    check(!planPursuit(a, b).legs.some(leg => leg.reverse), 'rivals traded places');
+  }
+  check(seed === saved, 'planning advanced room randomness');
+  act(b, 'flee');
+  check(pursuitPace(b) === 1.36 && !pursuitGlance(b), 'changed a solo escape');
+}
+
+export function checkEncounters() {
+  const check = (ok, why) => { if (!ok) throw Error(why + ' at ' + t.toFixed(2)); };
+  seed = 37;
+  latest = -1e9;
+  const [host, , visitor] = cats;
+  cats = [host, visitor];
+  homeOrder.splice(0, 3, 0, 2, 1);
+  count(2, false);
+  function reset(approach) {
+    for (const c of cats) {
+      disconnect(c);
+      resetSlip(c);
+      c.ground = c.place = c.flight = null;
+      c.p.set(c === host ? 0 : 0.78, 0, c === host ? 0 : 0.12);
+      c.dir = c.heading = c.lastDir = c.root.rotation.y = c === host ? 0 : -PI / 2;
+      c.speed = c.actual = c.stretch = c.curl = c.sit = c.recline = c.rolling = c.rollOffset = 0;
+      c.duel = c.bend = c.turn = c.bendYaw = c.yawRate = 0;
+      c.needs.play = c === visitor ? 0.91 : 0.4;
+      c.needs.curiosity = 0.8;
+      c.needs.sleep = 0.08;
+      c.quietUntil = 0;
+      c.socialCooldown = t + 30;
+      act(c, 'wait', 30);
+      pose(c, 1);
+    }
+    setAffinity(visitor, host, -0.82);
+    act(host, 'roll', 40);
+    if (approach == null) {
+      host.since = t - 2;
+      pose(host, 1);
+    } else {
+      visitor.p.copy(ahead(host.p, approach, 0.52));
+      visitor.dir = visitor.heading = visitor.root.rotation.y = yaw(visitor.p, host.p);
+      pose(host, 1 / 60);
+    }
+    check(pair(visitor, 'tease', true), 'no approach');
+  }
+  function step(dt = 1 / 60) {
+    t += dt;
+    stepGroup(dt);
+    for (const c of cats) {
+      pose(c, dt);
+      c.root.updateMatrixWorld();
+    }
+  }
+  const results = new Set(), tactics = new Set();
+  for (let k = 0; k < 18; k++) {
+    reset();
+    const dt = 1 / [30, 60, 120][k % 3], since = host.since;
+    let visit, ran = false, fought = false;
+    for (let i = 0; i < 22 / dt && visitor.partner; i++) {
+      step(dt);
+      if (visitor.visitPlan) {
+        visit = visitor.visitPlan;
+        check(!host.p.length() && host.dir === 0 && host.since === since, 'moved a resting host');
+      }
+      if (visitor.pursuit) {
+        ran = true;
+        check(host.mode === 'pursue' && visitor.mode === 'flee', 'wrong cat ran away');
+      }
+      if (visitor.retaliating) check(ran && visit.outcome === 'fight', 'fight before pursuit');
+      if (visitor.wrestle) fought = true;
+    }
+    check(visit && cats.every(c => !c.partner && !c.retaliating && !c.visitPlan && !c.pursuit && !c.wrestle),
+      'incomplete visit');
+    tactics.add(visit.style);
+    if (visit.style === 'burst') {
+      check([1, 3, 5].includes(visit.taps.length), 'unexpected flurry length');
+      for (let i = 1; i < visit.taps.length; i += 2) {
+        check(visit.taps[i].at - visit.taps[i - 1].at > 0.45, 'missing pause before double tap');
+        check(visit.taps[i + 1].at - visit.taps[i].at < 0.28, 'long pause inside double tap');
+      }
+    }
+    if (visit.style === 'tiptoe') {
+      check(visit.taps.length === 1 && visitor.mode === 'flee', 'cautious visitor lingered');
+      check(range(visit.exit, visitor.goal) < 0.001, 'lost the prepared escape route');
+    }
+    if (visit.outcome !== 'leave') check(visit.taps.length > 1, 'angry after first tap');
+    if (visit.outcome === 'leave') check(host.since === since && !ran, 'ordinary visit woke the host');
+    if (visit.outcome === 'chase') check(ran && !fought, 'failed to stop after pursuit');
+    results.add(fought ? 'grapple' : visit.outcome);
+  }
+  check(['leave', 'flee', 'chase', 'grapple'].every(s => results.has(s)), 'missing outcomes ' + [...results]);
+  check(tactics.size === 3, 'missing visit styles ' + [...tactics]);
+  reset();
+  // Sample only at planning time. Replaying or scrubbing a visit must
+  // never choose a new stroke or consume the room's random stream.
+  const patterns = new Set();
+  for (let i = 0; i < 32; i++) {
+    const taps = Array.from({ length: 5 }, () => ({}));
+    planTeaseStrokes(visitor, taps, motionRandom(visitor), gestureEnergy(visitor));
+    const pattern = taps.map(tap => tap.sweep > 0.5 ? 'S' : 'D').join('');
+    check(!/SSS|DDD/.test(pattern), 'repeated the same stroke three times');
+    patterns.add(pattern);
+    t += 0.01;
+  }
+  check(patterns.size > 2, 'the same cat always used the same strokes');
+  host.quietNap = true;
+  const saved = seed;
+  for (let i = 0; i < 32; i++) {
+    t += 0.14;
+    check(planTease(visitor, host).taps.length === 1, 'repeated disturbance of quiet nap');
+  }
+  host.quietNap = false;
+  setAffinity(visitor, host, 0.9);
+  for (let i = 0; i < 48; i++) {
+    t += 0.13;
+    check(planTease(visitor, host).outcome === 'leave', 'friends started a fight');
+  }
+  check(seed === saved, 'visit planning advanced room randomness');
+  for (let i = 0; i < 200 && !visitor.visitPlan; i++) step();
+  check(visitor.visitPlan, 'missing visit');
+  const since = host.since;
+  select(visitor);
+  doAction('call');
+  check(!host.partner && !visitor.visitPlan && host.since === since, 'recall disrupted host');
+
+  const surface = faceSurface.geometry.attributes.position, p = V();
+  let returned = false, strokes = 0;
+  for (const size of [0.84, 1.075, 1, 0.84]) {
+    for (const c of cats) {
+      disconnect(c);
+      resetSlip(c);
+      c.size = c === visitor ? size : 1.915 - size;
+      c.root.scale.setScalar(c.size);
+      c.p.set(c === visitor ? -0.51 : 0.51, 0, 0);
+      c.dir = c.heading = c.lastDir = c.root.rotation.y = c === visitor ? PI / 2 : -PI / 2;
+      c.ground = null;
+      c.speed = c.actual = 0;
+      c.needs.affection = 0.9;
+      act(c, 'wait', 10);
+      pose(c, 1);
+    }
+    check(pair(visitor, 'groom', true), 'no grooming partner');
+    let first, previousHead;
+    for (let i = 0; i < 1000 && visitor.partner; i++) {
+      step();
+      if (!visitor.groomPlan) continue;
+      const c = visitor.lead ? visitor : host, o = c.partner;
+      first ??= c.groomPlan;
+      check(c.groomPlan === o.groomPlan && c.mode === 'groom' && o.mode === 'groomed', 'grooming clocks diverged');
+      if (c === host) {
+        returned = true;
+        check(first.reciprocate && c.groomPlan.returning && !c.groomPlan.reciprocate, 'unbounded reciprocation');
+      }
+      // After sitting down, the receiver should lean into several strokes
+      // without nodding on each lick or snapping across during the pause.
+      const age = t - c.since;
+      if (age > 0.8 && age < c.timer - 0.4) {
+        const q = o.root.quaternion.clone().setFromRotationMatrix(M().extractRotation(o.m[39]));
+        if (previousHead?.cat === o) {
+          check(abs(o.head.y - previousHead.y) * 60 < 0.035, 'receiver bobbed with the tongue');
+          check(q.angleTo(previousHead.q) * 60 < 0.65, 'receiver swung its head too fast');
+        }
+        previousHead = { cat: o, q, y: o.head.y };
+      }
+      if (groomFrame(c, age).lick < 0.995) continue;
+      const tip = tongue.position.clone().add(V(0, 0, 0.014)).applyMatrix4(c.m[46]);
+      o.root.worldToLocal(c.root.localToWorld(tip)).applyMatrix4(o.m[39].clone().invert());
+      let gap = Infinity;
+      for (let j = 0; j < surface.count; j += 2) gap = min(gap, tip.distanceTo(p.fromBufferAttribute(surface, j)));
+      check(gap < 0.007 && tip.y > 0.03, 'tongue missed forehead ' + gap);
+      strokes++;
+    }
+    check(first && cats.every(c => !c.partner && !c.groomPlan), 'grooming did not finish');
+  }
+  check(returned && strokes > 12, 'missing return grooming or few licks');
+
+  // A nearby visitor can reach the sleeper while its hips are still
+  // sinking. Don't take aim at the standing skeleton.
+  const parts = new Set();
+  for (let i = 0; i < 54; i++) {
+    reset(i * TAU / 18);
+    const { part } = visitor.teaseApproach;
+    for (let j = 0; j < 150 && visitor.mode === 'meet'; j++) step(1 / 30);
+    check(visitor.visitPlan?.part === part && host.recline > 0.95, 'premature or missed visit to ' + part);
+    parts.add(part);
+  }
+  check(parts.size === 6, 'limited choice of targets ' + [...parts]);
+  cancelPair(visitor);
+  act(host, 'nap', 30);
+  host.sleepPlan.poses = null;
+  check(teaseSpots(host).every(spot => ['body', 'rump', 'head'].includes(spot.part)),
+    'targeted a tucked paw or the muzzle inside a curl');
+}
+
+export function checkSnuggleContact() {
+  seed = 19;
+  const [a, b, third] = cats;
+  cats.length = 2;
+  count(2, false);
+  function check(ok, message) {
+    if (!ok) throw Error(message + ' at ' + t.toFixed(2));
+  }
+  function step(frames = 1) {
+    while (frames--) {
+      update(1 / 60);
+      for (const c of cats) pose(c, 1 / 60);
+    }
+  }
+  function park(c, p, dir, size, plump) {
+    disconnect(c);
+    resetSlip(c);
+    c.place = c.flight = c.ground = null;
+    c.speed = c.actual = c.curl = c.recline = c.stretch = 0;
+    c.p.copy(p);
+    c.dir = c.heading = c.lastDir = c.root.rotation.y = dir;
+    c.size = size;
+    c.root.scale.setScalar(size);
+    c.plump = plump;
+    c.model.geometry = modelHigh;
+    c.socialCooldown = t + 20;
+    act(c, 'wait', 8);
+  }
+  // Compare the two skinned surfaces at matching heights and positions
+  // along the spine. Centre distance alone cannot show a gap in the coats.
+  function checkBacks(sleeper, visitor) {
+    const bands = new Map(), p = V();
+    let gap = Infinity;
+    for (const c of [sleeper, visitor]) {
+      c.root.updateMatrixWorld();
+      const pos = c.model.geometry.attributes.position;
+      for (let i = 0; i < nearBody.attributes.position.count; i++) {
+        c.model.applyBoneTransform(i, p.fromBufferAttribute(pos, i));
+        p.applyMatrix4(c.root.matrixWorld).sub(sleeper.p);
+        const z = sin(sleeper.dir) * p.x + cos(sleeper.dir) * p.z;
+        const x = cos(sleeper.dir) * p.x - sin(sleeper.dir) * p.z;
+        const key = Math.round(z / 0.008) * 100 + Math.round(p.y / 0.008);
+        if (c === sleeper) bands.set(key, min(x, bands.get(key) ?? Infinity));
+        else if (bands.has(key)) gap = min(gap, bands.get(key) - x);
+      }
+    }
+    check(gap >= -0.008 && gap <= 0.003, 'gap between curled backs ' + gap);
+    const head = sleeper.root.localToWorld(sleeper.head.clone());
+    check(head.distanceTo(visitor.root.localToWorld(visitor.head.clone())) > 0.32, 'heads folded inwards');
+  }
+
+  for (const [sleeper, visitor, sleeperSize, visitorSize, dir, plump] of [
+    [b, a, 1, 1, 0, null], [a, b, 1.075, 0.84, 1.2, a], [b, a, 0.84, 1.075, -1.7, a],
+  ]) {
+    latest = -1e9;
+    const start = V(0, 0, 0.2);
+    park(visitor, ahead(start, dir - PI / 2, 1.1), dir, visitorSize, +(visitor === plump));
+    park(sleeper, start, dir, sleeperSize, +(sleeper === plump));
+    act(sleeper, 'nap', 90);
+    sleeper.sleepPlan.poses = null;
+    const since = sleeper.since;
+    const before = journals[visitor.id]?.friends[sleeper.id]?.snuggle || 0;
+    check(seekSnuggle(visitor, sleeper), 'missing invitation');
+    for (let i = 0; i < 600 && visitor.mode !== 'nap'; i++) step();
+    check(visitor.snuggleWith === sleeper && sleeper.snuggleWith === visitor, 'missing sleeping pair');
+    for (let i = 0; i < 180; i++) {
+      const last = visitor.p.clone();
+      step();
+      check(range(visitor.p, last) < 0.003, 'jump while settling');
+      if (i === 100 || i === 179) checkBacks(sleeper, visitor);
+    }
+    check(journals[visitor.id].friends[sleeper.id].snuggle === before + 1 &&
+          journals[sleeper.id].friends[visitor.id].snuggle === before + 1, 'wrong snuggle count');
+    check(sleeper.since === since && range(sleeper.p, start) < 0.001, 'displaced first sleeper');
+    if (sleeper === a) {
+      const napStart = visitor.since;
+      sleeper.timer = t - sleeper.since;
+      step(60);
+      check(sleeper.mode === 'stretch' && visitor.mode === 'nap' && visitor.since === napStart,
+        'both cats woke together');
+      check(!visitor.sleepPlan.snug && !visitor.snuggleWith && !sleeper.snuggleWith, 'stuck after waking');
+      continue;
+    }
+    select(visitor);
+    doAction('call');
+    step(30);
+    check(!visitor.snuggleWith && !sleeper.snuggleWith && !visitor.sleepPlan, 'recall left pair attached');
+    check(sleeper.mode === 'nap' && sleeper.since === since, 'woke the other cat');
+  }
+
+  // An invitation during a manual pre-nap turn needs the final heading.
+  latest = -1e9;
+  park(a, V(-0.95, 0, 0.2), 0, 1, 0);
+  park(b, V(0, 0, 0.2), 0, 1, 0);
+  b.habit = { ...b.habit, sprawl: 0, bellyUp: 0 };
+  select(b);
+  doAction('sleep');
+  check(b.mode === 'napCircle' && seekSnuggle(a, b), 'missing invitation during turn');
+  for (let i = 0; i < 900 && !a.sleepPlan?.snug; i++) {
+    step();
+    check(b.mode !== 'napCircle' || !a.snuggleWith, 'settled before the turn finished');
+  }
+  check(a.sleepPlan?.snug, 'did not begin settling');
+  // Waking before contact should interrupt the movement immediately.
+  step(12);
+  act(b, 'stretch');
+  step(2);
+  check(!a.sleepPlan.snug && !a.snuggleWith && !b.snuggleWith, 'interrupted snuggle still active');
+
+  // An occupied flank still allows an ordinary nap on another side.
+  cats.push(third);
+  count(3, false);
+  latest = -1e9;
+  park(a, V(1, 0, 0.2), 0, 1, 0);
+  park(b, V(0, 0, 0.2), 0, 1, 0);
+  park(third, V(-0.34, 0, 0.2), 0, 1, 0);
+  act(b, 'nap', 90);
+  check(seekSnuggle(a, b) && !a.flock.back && a.goal.x > 0, 'chosen flank occupied by a third cat');
 }
 
 // Runs inside the simulator bundle: pairwise cat affinity, bonded snuggling,
@@ -189,7 +811,9 @@ export function checkSocialAffinity() {
   // 4. Aloof cat ignores nearby cats, does not track them with gaze, refuses autonomous pairing,
   //    can calmly drift away to a quieter spot, yet still obeys explicit user pairing commands.
   park(yuki, 0.0, 0.2, 'wait', 6);
-  park(komugi, 0.55, 0.2, 'wait', 6);
+  // Keep the reference cat still. Otherwise she can follow Suzu's nap
+  // invitation in the same direction as Yuki's retreat.
+  park(komugi, 0.55, 0.2, 'wait', 20);
   park(suzu, -2.1, 1.5, 'nap', 90);
   park(kuro, 2.0, -1.5, 'nap', 90);
   park(azuki, -2.1, -1.5, 'nap', 90);

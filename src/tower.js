@@ -55,13 +55,8 @@ function buildTower() {
 }
 buildTower();
 
-const wallShelves = group(room, -3.3, 0, 0);
-const wallSteps = steps([
-  V(-3.11, 0.45, 0.36),
-  V(-3.12, 0.9, -0.07),
-  V(-3.11, 1.36, -0.53),
-  V(-3.105, 1.51, -1.0),
-], () => -1.98);
+const wallShelves = group(room, hallX, 0, 0);
+const wallSteps = steps(stepPositions, () => -1.98);
 function buildShelves() {
   const iron = mat(0x574439, { metalness: 0.35, roughness: 0.53 });
   for (const spot of wallSteps) {
@@ -93,9 +88,28 @@ function highNap(c) {
   c.heading = c.dir;
   act(c, 'highNap', c.habit.linger ? rn(72, 145) : rn(32, 67));
 }
-function restAtGoal(c) {
+function restingOnFurniture(c) {
+  return !!c.place && (c.mode === 'perch' || c.mode === 'loaf' || c.mode === 'sideSit' || c.mode === 'highNap');
+}
+// After turning to face the room, tuck the paws on the narrow strip between
+// ornaments. Only the sofa has space to sweep both hind legs to one side.
+function settleOnFurniture(c, posture) {
+  if (posture === 'auto') posture = !c.place.shelf && rand() < 0.25 + 0.4 * c.habit.roll ? 'sideSit' : 'loaf';
+  act(c, posture, c.habit === lively ? rn(5, 9) : rn(8, 16));
+}
+function finishFurnitureRest(c) {
+  const quiet = roomActivity === 'quiet' ? 0.24 : roomActivity === 'low' ? 0.12 : 0;
+  const chance = (c.place.shelf ? 0.16 : 0.31) + 0.55 * c.habit.rest + 0.65 * c.needs.sleep + quiet;
+  if (rand() < chance) highNap(c);
+  else drop(c);
+}
+function restAtGoal(c, posture = 'auto') {
   c.stepGoal = null;
-  act(c, 'perch', 7);
+  if (c.place.route) return act(c, 'perch', 7);
+  act(c, 'perch', rn(1.9, 3.4));
+  // A short look after knocking an ornament down or scratching a cushion
+  // also uses 'perch', but only a visit to the seat itself leads to a rest.
+  c.restAfterWatch = posture;
 }
 function visitSteps(c, route, user = false, goal = null) {
   // Only one visitor can approach a sleeping cat from below.

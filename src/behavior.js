@@ -77,9 +77,9 @@ let labels = {
   inspect: '何だろう？',
   visitorWalk: 'おもちゃを見つけた',
   punch: '猫パンチ！',
-  bedwalk: 'ベッドへ歩いています',
+  get bedwalk() { return tr('{0}へ歩いています', tr(bedName())); },
   stepover: '縁をまたいでいます',
-  bedrest: 'ベッドでひと休み',
+  get bedrest() { return tr('{0}でひと休み', tr(bedName())); },
   walk: 'おさんぽ中',
   wait: 'きょろきょろ',
   sit: 'ひとやすみ',
@@ -88,7 +88,7 @@ let labels = {
   napCircle: '寝る位置を決めています',
   nap: '丸まってお昼寝',
   listen: '寝転んで聞き耳',
-  roll: '仰向けでごろごろ',
+  roll: '寝転んでごろごろ',
   tail: 'しっぽをゆらゆら',
   wand: '羽根を目で追う',
   flick: '羽根にくぎづけ',
@@ -138,13 +138,15 @@ const ahead = (p, a, d) => p.clone().add(V(sin(a) * d, 0, cos(a) * d)),
   yaw = (p, q) => atan2(q.x - p.x, q.z - p.z),
   range = (p, q) => hypot(p.x - q.x, p.z - q.z);
 function randomPoint() {
-  return within(V(rn(-2.33, 2.27), 0, rn(-2, 1.86)));
+  return within(V(rn(roomSize.left + 0.97, roomSize.right - 1.03), 0,
+    rn(roomSize.back + 0.8, roomSize.front - 0.94)));
 }
 function pickSkyDropSpot(margin = 0.55) {
   let best = null,
     bestScore = -1e9;
   for (let i = 0; i < 36; i++) {
-    const q = within(V(rn(-1.68, 1.58), 0, rn(-1.38, 1.28)));
+    const q = within(V(rn(roomSize.left + 1.62, roomSize.right - 1.72), 0,
+      rn(roomSize.back + 1.42, roomSize.front - 1.52)));
     if (!valid(q)) continue;
     let approach = false;
     for (let a = 0; a < TAU; a += PI / 3) {
@@ -171,7 +173,7 @@ function pickSkyDropSpot(margin = 0.55) {
       best = q;
     }
   }
-  return best || within(V(rn(-0.8, 0.8), 0, rn(-0.7, 0.7)));
+  return best || within(V(roomSize.x + rn(-0.8, 0.8), 0, roomSize.z + rn(-0.7, 0.7)));
 }
 function alertCatsToDrop(pos, radius = 3.2) {
   for (const c of cats) {
@@ -257,10 +259,11 @@ function choose(c, d, a = c.dir, r = 0.35) {
     }
   return best || within(V());
 }
-function newCat(id, profile = pets[id]) {
-  const c = makeRig(id);
+function newCat(id, c = makeRig()) {
+  const profile = pets[id];
   setCoat(c, profile.coat, profile.marking);
   setCollar(c, profile.collar, profile.bell);
+  c.eyeUniforms.eyeGlowCol.value.setHex(tapetumPalette[id % tapetumPalette.length]);
   // Keep the original five cats' builds. Each cat draws its own size,
   // pace and motion offset independently of the room clock and arrival order.
   let state = [352848, 2878479379, 1108528689, 1249833977, 3210716827][id] ?? Math.imul(id + 1, 0x9e3779b9);
@@ -290,8 +293,8 @@ function newCat(id, profile = pets[id]) {
     hurry: 0,
   });
   c.root.scale.setScalar(c.size);
-  c.shadow = ao(c.root, 0, 0, 0.5, 0.83, 0.44, 0.0037);
-  c.paws = Array.from({ length: 4 }, () => ao(c.root, 0, 0, 0.105, 0.122, 0.6, 0.004));
+  c.shadow ??= ao(c.root, 0, 0, 0.5, 0.83, 0.44, 0.0037);
+  c.paws ??= Array.from({ length: 4 }, () => ao(c.root, 0, 0, 0.105, 0.122, 0.6, 0.004));
   resetNeeds(c);
   resetSocial(c);
   return c;
@@ -302,23 +305,31 @@ function hear(c, source, duration) {
   c.alertPoint = source.clone();
 }
 function act(c, mode, seconds = 0) {
+  if (c.mode === 'claw' && !c.place && !c.flight) c.p.y = 0;
+  if (c.wrestle && mode !== 'spar') cancelPair(c);
   // Don't rewind a torso that's already upside down on a second click.
   if (mode === 'roll' && c.mode === mode && c.rollPlan && t - c.since < c.timer) return;
   if (mode === 'roll') {
     seconds ||= c.habit.linger ? rn(48, 96) : rn(18, 28);
-    c.rollPlan = planRoll(seconds, c.habit.linger);
+    c.rollPlan = planRoll(c, seconds);
   }
   if (mode === 'nap') seconds ||= c.habit.linger ? rn(65, 150) : rn(7, 13);
   c.sleepPlan = mode === 'nap' || mode === 'highNap' ? planNap(c, seconds, mode === 'highNap') : null;
   if (c.sleepPlan?.poses) c.rollPlan = c.sleepPlan.poses;
-  if (mode === 'loaf') seconds ||= c.habit.linger ? rn(32, 72) : rn(10, 18);
+  const starting = mode !== c.mode || t - c.since >= c.timer;
+  if (mode === 'loaf') {
+    seconds ||= c.habit.linger ? rn(32, 72) : rn(10, 18);
+    if (starting) c.loafBalance = pawBalance(c);
+  }
+  if (starting && (mode === 'sit' || mode === 'sniff' || mode === 'stalk')) c.pawBalance = pawBalance(c);
   if (mode === 'sideSit') seconds ||= c.habit.linger ? rn(24, 52) : rn(8, 15);
   if (mode === 'stretch') {
     seconds ||= rn(4.5, 5.1);
+    if (starting) c.stretchPlan = planStretch(c);
     c.heading = c.dir;
     c.speed = 0;
   }
-  if (mode === 'tease') c.sparPaw = choosePaw(c, 0);
+  if (mode === 'tease') c.sparPaw = c.teaseApproach?.paw ?? choosePaw(c, 0);
   if (mode === 'bat') {
     c.batTarget = localFoot(c, ball.position);
     c.batPaw = choosePaw(c, c.batTarget.x);
@@ -339,7 +350,8 @@ function act(c, mode, seconds = 0) {
     c.heading = c.dir;
     c.speed = 0;
   }
-  if (mode === 'wash' || mode === 'scratch') {
+  if (isCare(mode)) {
+    if (mode !== c.mode || t - c.since >= c.timer) c.carePlan = planCare(c);
     // Keep one side throughout a bout, including when a command is repeated.
     if (c.mode !== mode && !(c.wash > 0.02 || c.scratch > 0.02)) {
       if (mode === 'wash') c.careSide = choosePaw(c, 0);
@@ -348,8 +360,11 @@ function act(c, mode, seconds = 0) {
     c.heading = c.dir;
     c.speed = 0;
   }
+  c.tugStep = c.tugPlan = null;
   c.mode = mode;
+  c.toCover = false;
   c.guided = false;
+  c.restAfterWatch = null;
   c.quietNap = false;
   c.since = t;
   c.timer = seconds;
@@ -359,24 +374,34 @@ function act(c, mode, seconds = 0) {
 function go(c, p, m = 'walk') {
   c.goal.copy(m === 'windowWalk' || m === 'clawWalk' ? p : within(p.clone()));
   c.goal.y = 0;
-  // A slow cat can take more than 14 seconds to walk around the bed and
-  // across the room. Include the detour and time to turn at the corners.
-  const timeout = m === 'walk' ? 4 + floorRoute(c.p, c.goal).distance / (0.466 * c.nature) : 0;
+  // A distant bed or climbing spot can take longer than the usual 14 s.
+  // Include the detour and turns, while retaining the separate stuck check.
+  const timed = m === 'walk' || (roomSize !== roomSizes.standard && !inReplay(c) && m !== 'pursue' && m !== 'chase');
+  const timeout = timed ? 4 + floorRoute(c.p, c.goal).distance / (0.466 * c.nature) : 0;
   act(c, m, timeout);
 }
 function cancelPair(c) {
   let o = c.partner;
   if (o) {
+    const resting = guardsRest(o);
+    c.groomPlan = o.groomPlan = c.visitPlan = o.visitPlan = null;
+    c.teaseApproach = o.teaseApproach = null;
+    c.retaliating = o.retaliating = false;
+    c.wrestle = o.wrestle = null;
+    c.sparPlan = o.sparPlan = null;
+    c.pursuit = o.pursuit = null;
+    c.manualSpar = o.manualSpar = false;
     o.partner = c.partner = null;
     c.socialCooldown = max(c.socialCooldown || 0, t + rn(5, 9));
     o.socialCooldown = max(o.socialCooldown || 0, t + rn(5, 9));
     if (o.mode === 'highNap') return;
     if (o.place?.route) drop(o);
-    else if (!guardsRest(o)) act(o, 'wait', 0.64);
+    else if (!resting) act(o, 'wait', 0.64);
   }
 }
 function guardsRest(c) {
-  return c.quietNap || (c.habit.linger && (c.mode === 'nap' || c.mode === 'roll'));
+  return c.quietNap || ((c.habit.linger || c.partner?.social === 'tease') &&
+    (c.mode === 'nap' || c.mode === 'roll'));
 }
 function followingCommand(c) {
   return c.guided || (c === selected && (manual || t <= latest + 7));
@@ -458,9 +483,13 @@ function addCat(entering, id = homeOrder[cats.length]) {
   c.place = c.flight = c.partner = c.queue = c.reserved = c.stepGoal = null;
   c.speed = c.actual = c.curl = c.sit = c.stretch = c.drinkPose = c.bonkPose = 0;
   c.stretchFront = c.stretchArch = c.stretchYawn = c.stretchCurl = 0;
-  c.scratch = c.wash = c.careTime = 0;
-  c.rolling = c.rollAge = c.recline = c.tailShow = c.loaf = c.sideSit = 0;
+  c.stretchPlan = null;
+  c.pawBalance = c.loafBalance = c.stanceShift = 0;
+  c.scratch = c.wash = c.careSeat = c.careTime = 0;
+  c.rolling = c.rollOffset = c.rollAge = c.recline = c.sleepFeet = c.tailShow = c.loaf = c.sideSit = 0;
   c.rollPlan = c.sleepPlan = null;
+  c.sparPlan = c.wrestle = c.grip = null;
+  c.manualSpar = false;
   c.rim = null;
   c.quietUntil = 0;
   c.dazzleAt = -Infinity;
@@ -614,7 +643,8 @@ function finishJump(c) {
   if (c.place) {
     if (style === 'stepDown') return act(c, 'descendStep', c.habit.linger ? rn(0.3, 0.68) : rn(0.08, 0.21));
     if (c.place.route) return act(c, 'climbStep', rn(0.16, 0.37));
-    act(c, c.place === bedSpot ? 'bedrest' : 'perch', c.place.shelf ? rn(3.6, 7) : rn(1.5, 4.5));
+    if (c.place === bedSpot) return act(c, 'bedrest', rn(1.5, 4.5));
+    restAtGoal(c);
     if (onPerch) onPerch(c);
     else if (c.place.shelf && c !== selected && rand() < (outside.darkMode ? 0.78 : 0.22)) {
       const options = shelfProps.filter((p) => p.spot === c.place && p.state === 'ready');
@@ -635,7 +665,7 @@ function finishJump(c) {
   act(c, 'wait', rn(0.4, 1.32));
 }
 function beam(c) {
-  let q = choose(c, 3.76, c.dir + rn(-1.36, 1.36));
+  let q = choose(c, 3.76 * roomSize.travelScale, c.dir + rn(-1.36, 1.36));
   go(c, q, 'sprint');
 }
 // Offer extra naps only at a natural break. Keep the chosen nap intact
@@ -651,6 +681,7 @@ function tryQuietNap(c) {
   return true;
 }
 function next(c) {
+  if (inReplay(c)) return act(c, 'wait', 12);
   if (c.place) {
     drop(c);
     return;
@@ -682,7 +713,7 @@ function next(c) {
   else if (v < 0.61 && seekRub(c)) return;
   else if (v < 0.64 && seekInterfere(c)) return;
   else if (isAloof(c) && rand() < 0.68 && seekAloneSpot(c)) return;
-  else go(c, choose(c, rn(1.04, 3.9), c.dir + rn(-2.9, 2.9)));
+  else go(c, choose(c, rn(1.04, 3.9 * roomSize.travelScale), c.dir + rn(-2.9, 2.9)));
 }
 function settleDown(c, settled = false) {
   if (!settled && avoidChill(c)) return;
@@ -720,28 +751,52 @@ function relax(c) {
   else if (a < 0.96 && seekInterfere(c)) return;
   else act(c, 'wait', rn(0.64, 2.3));
 }
-// Approach the exposed paws. Never give the resting cat a new goal, heading
-// or timer, even when the visitor is recalled or removed halfway through.
-function visitRestingCat(c, o) {
-  const curled = o.mode === 'nap' && !o.sleepPlan.poses;
+// Prefer a spot on the side we're coming from. Choose once for the whole
+// visit so a double tap never cuts across the resting cat.
+function visitRestingCat(c, o, requested) {
   const side = restingPaw(o);
-  const paws = ahead(o.p, o.dir, (curled ? 0.065 : 0.12) * o.size);
-  const toward = o.dir + side * PI / 2;
-  const contact = ahead(paws, toward, (curled ? 0.12 : 0.135) * o.size);
-  for (const offset of [0, -0.42, 0.32]) {
-    const q = ahead(contact, toward + side * offset, 0.328 * c.size);
-    if (!valid(q) || !clear(q, 0.36, c, o)) continue;
-    c.partner = o;
-    o.partner = c;
-    c.social = 'tease';
-    c.facePaws = yaw(q, contact);
-    go(c, q, 'meet');
-    return true;
+  const draw = motionRandom(c);
+  const choice = teaseStyle(c, o, draw);
+  const hand = inReplay(c) ? side : choosePaw(c, 0, draw);
+  const spots = requested ? [requested] : teaseSpots(o);
+  if (!requested) {
+    for (const spot of spots) {
+      const distance = range(c.p, ahead(spot.contact, spot.toward, 0.33 * c.size));
+      spot.score = distance + draw(0, 0.47);
+    }
+    spots.sort((a, b) => a.score - b.score);
+  }
+  for (const style of choice === 'tiptoe' ? ['tiptoe', 'tap'] : [choice]) {
+    const wary = style === 'tiptoe';
+    for (const { part, toward, contact } of spots) for (const offset of [0, -0.42, 0.32]) {
+      const angle = toward + side * offset;
+      const q = ahead(contact, angle, (wary ? 0.38 : 0.328) * c.size);
+      if (!valid(q) || !clear(q, 0.36, c, o)) continue;
+      let paw, exit;
+      if (wary) {
+        for (const s of [hand, -hand]) {
+          const route = ahead(q, angle + s * 0.97, 1.24);
+          if (!teaseExitFree(q, route, c, o)) continue;
+          paw = s;
+          exit = route;
+          break;
+        }
+        if (!exit) continue;
+      }
+      c.partner = o;
+      o.partner = c;
+      c.social = 'tease';
+      c.teaseApproach = { part, style, paw, exit, heading: yaw(q, contact) - (wary ? paw * 0.26 : 0) };
+      go(c, q, 'meet');
+      return true;
+    }
   }
   return false;
 }
 function pair(c, style, user = false) {
   if (!user && isAloof(c)) return false;
+  const approachPaws = o => guardsRest(o) ||
+    ((style === 'tease' || style === 'spar') && (o.mode === 'roll' || o.mode === 'nap'));
   let near = cats
     .filter((o) => {
       if (o === c || o === curious || o.den || o.litter || !isResident(o) || (!user && followingCommand(o))) return false;
@@ -751,7 +806,8 @@ function pair(c, style, user = false) {
         if (style === 'groom' && aff < -0.25) return false;
         if (style === 'spar' && aff > 0.45 && !guardsRest(o)) return false;
       }
-      if (guardsRest(o)) return !o.partner && (user || t >= o.quietUntil) && o.since + o.timer - t > 4;
+      if (approachPaws(o))
+        return !o.partner && !o.place && !o.flight && (user || t >= o.quietUntil) && o.since + o.timer - t > 4;
       if (style === 'tease') return false;
       return free(o) || (user && !o.flight && !o.place && !o.reserved && o !== foodOwner && o !== milkOwner && o !== ballOwner);
     })
@@ -762,13 +818,13 @@ function pair(c, style, user = false) {
       const sb = range(b.p, c.p) + bias * catAffinity(c, b);
       return sa - sb;
     });
-  if (!near.length && user) {
+  if (!near.length && user && style !== 'tease') {
     let waiting = cats.find(
       (o) => o !== c && isResident(o) && o !== curious && !o.den && !o.litter && !o.partner && !o.flight && !o.place && !guardsRest(o),
     );
     if (waiting) near = [waiting];
   }
-  while (near.length && guardsRest(near[0])) {
+  while (near.length && approachPaws(near[0])) {
     const resting = near.shift();
     if (!user && range(resting.p, c.p) > 2) return false;
     if (visitRestingCat(c, resting)) return true;
@@ -784,6 +840,7 @@ function pair(c, style, user = false) {
   o.partner = c;
   c.social = o.social = style;
   if (style === 'spar') {
+    c.manualSpar = o.manualSpar = user;
     c.sparPaw = choosePaw(c, 0);
     o.sparPaw = choosePaw(o, 0);
   }
@@ -792,10 +849,7 @@ function pair(c, style, user = false) {
   if (goals) {
     go(c, goals[0], 'meet');
     go(o, goals[1], 'meet');
-  } else {
-    go(o, choose(o, 3.6, yaw(c.p, o.p)), 'flee');
-    go(c, o.p, 'pursue');
-  }
+  } else startPursuit(c, o);
   return true;
 }
 function meetingSpots(c, o, style) {
@@ -1284,6 +1338,7 @@ function tick(c, dt) {
     almost = false,
     resting = 0;
   c.wantMove = false;
+  if (m === 'spar' && o && !c.wrestle && age > c.timer) tryWrestle(c, o);
   if (tucked(c)) {
     denTick(c);
     return;
@@ -1378,7 +1433,7 @@ function tick(c, dt) {
       c.goal.copy(ball.position);
       c.goal.y = 0;
     }
-    if (m === 'pursue') c.goal.copy(o.p);
+    if (m === 'pursue' && o) c.goal.copy(o.p);
     dest = steer(p, c.goal);
     dist = range(p, c.goal);
     stop =
@@ -1395,7 +1450,8 @@ function tick(c, dt) {
     c.heading = courseYaw(c, dest);
     if (
       m === 'pursue' &&
-      (!o || o.mode !== 'flee' || age > 8 || (dist < 0.64 && (o.actual || 0) < 0.08 && age > 1.2))
+      (!o || o.mode !== 'flee' || t - (c.pursuit?.start ?? c.since) > 8 ||
+        (dist < 0.64 && (o.actual || 0) < 0.08 && t - (c.pursuit?.since ?? c.since) > 1.2))
     ) {
       cancelPair(c);
       act(c, 'wait', 0.6);
@@ -1410,11 +1466,12 @@ function tick(c, dt) {
           ? atan2(c.pushX, c.pushZ)
           : c.dir + (c.passSign || (c.id % 2 ? 1 : -1)) * 1.15;
       c.goal.copy(choose(c, rn(0.9, 2.2), away, 0.42));
+      c.toCover = false;
       c.goal.y = 0;
       c.guided = false;
       c.stuck = 0;
       c.heading = courseYaw(c, steer(p, c.goal));
-    } else if (age > (m === 'walk' ? max(14, c.timer) : 14) || c.stuck > 1.45) {
+    } else if (age > max(14, c.timer) || c.stuck > 1.45) {
       disconnect(c);
       if ((c.overlap || 0) > 0.03 && !inReplay(c)) {
         const away = c.pushX || c.pushZ ? atan2(c.pushX, c.pushZ) : c.dir + PI;
@@ -1422,13 +1479,18 @@ function tick(c, dt) {
       } else {
         act(c, 'wait', 0.55);
       }
+    } else if (m === 'meet' && !o) {
+      // A recall during the approach can clear the pair before this tick.
+      act(c, 'wait', 0.55);
     } else if (m === 'meet' && c.social === 'tease') {
-      // The visitor's muzzle can meet the body before its feet reach q.
-      if (dist < 0.043) {
-        c.heading = c.facePaws;
-        if (abs(ang(c.dir - c.heading)) < 0.12 && c.speed < 0.05) {
-          act(c, 'tease', 1.4);
-          o.quietUntil = t + rn(12, 24);
+      if (dist < (c.teaseApproach.style === 'tiptoe' ? 0.018 : 0.043)) {
+        c.heading = c.teaseApproach.heading;
+        // A nearby visitor can arrive while the sleeper is still folding
+        // its legs. Wait for the resting pose before fixing the contact.
+        const settled = o.mode === 'nap' && !o.sleepPlan.poses
+          ? o.curl > 0.97 : o.recline > 0.96 && !o.rolling;
+        if (settled && abs(ang(c.dir - c.heading)) < 0.12 && c.speed < 0.05) {
+          startTease(c, o);
         }
       } else {
         want = min(0.68, dist * 6);
@@ -1443,10 +1505,11 @@ function tick(c, dt) {
         abs(ang(yaw(o.p, p) - o.dir)) < 0.22
       ) {
         if (c.social === 'plush') {
-          for (const k of [c, o]) act(k, 'tug', 3.45);
+          startPlushTug(c.plush ? c : o, c.plush ? o : c);
+        } else if (c.social === 'spar') {
+          startSpar(c, o);
         } else {
-          let duration = c.social === 'spar' ? 4.28 : 4.44;
-          for (let k of [c, o]) act(k, k.social === 'spar' ? 'spar' : k.lead ? 'groom' : 'groomed', duration);
+          startGroom(c.lead ? c : o, c.lead ? o : c);
         }
       } else if (!almost) {
         want = min(c.plush ? 0.46 : 0.78, dist * 6);
@@ -1509,19 +1572,19 @@ function tick(c, dt) {
       let pace =
         m === 'visitorWalk'
           ? mix(0.31, 0.79, sm(0.07, 0.6, dist)) * c.nature
+          : c.toCover
+          ? 0.83 * c.nature
           : m === 'walk' || m === 'carry' || m === 'plushSearch'
           ? 0.466 * c.nature * (c.creep ? 0.42 : c.prowl ? 0.64 : 1)
           : m === 'bedwalk'
             ? 0.52
             : m === 'sprint'
               ? 1.95
-              : m === 'flee'
-                ? 1.36
-                : m === 'pursue'
-                  ? 1.65
-                  : m === 'chase'
-                    ? 1.13
-                    : 0.79;
+              : m === 'flee' || m === 'pursue'
+                ? pursuitPace(c)
+                : m === 'chase'
+                  ? 1.13
+                  : 0.79;
       want = min(c.thunder?.pace ?? pace, max(0, dist - stop) * 5.9);
       drive = true;
     }
@@ -1537,7 +1600,12 @@ function tick(c, dt) {
     knockTick(c, age);
   } else if (m === 'perch' || m === 'bedrest') {
     c.heading = yaw(p, c.place.base);
-    if (age > c.timer) drop(c);
+    if (age > c.timer) {
+      if (c.restAfterWatch) settleOnFurniture(c, c.restAfterWatch);
+      else drop(c);
+    }
+  } else if (c.place && (m === 'loaf' || m === 'sideSit')) {
+    if (age >= c.timer) finishFurnitureRest(c);
   } else if (m === 'stalk') {
     c.heading = yaw(p, ball.position);
     if (age > c.timer && abs(ang(c.dir - c.heading)) < 0.21) {
@@ -1555,14 +1623,18 @@ function tick(c, dt) {
         act(c, 'wait', 1.6);
       }
     }
+  } else if (m === 'tease' && c.visitPlan?.exit && age <= c.timer && c.timer - age < 0.4) {
+    // Pivot over planted feet as the paw comes back, before the dash.
+    c.heading = yaw(p, c.visitPlan.exit);
   } else if (age > c.timer) {
     if (o && guardsRest(c)) {
       cancelPair(c);
       o = null;
     }
-    if (m === 'tease') {
-      cancelPair(c);
-      go(c, choose(c, 1.25, yaw(o.p, p), 0.43));
+    if (m === 'tease' && o && c.visitPlan) {
+      finishTease(c, o);
+    } else if (o && c.groomPlan?.reciprocate) {
+      startGroom(c.lead ? o : c, c.lead ? c : o, true);
     } else if (o) {
       let spar = m === 'spar';
       if (spar && c.foodFight && food.visible && foodLeft > 0.05) {
@@ -1576,7 +1648,7 @@ function tick(c, dt) {
         go(winner, food.position, 'snack');
         go(loser, choose(loser, 2.0, yaw(food.position, loser.p)), 'flee');
       } else {
-        if (m === 'spar' || m === 'groom') nudgeAffinity(c, o, spar ? -0.02 : 0.02);
+        if (spar || m === 'groom' || m === 'groomed') nudgeAffinity(c, o, spar ? -0.02 : 0.02);
         cancelPair(c);
         if (spar) beam(c);
         else act(c, 'sit', 1.67);
@@ -1640,7 +1712,7 @@ function tick(c, dt) {
     }
   }
   // Either cat can start the bout while the other still has a walking heading.
-  if (c.mode === 'spar' && c.partner) c.heading = yaw(p, c.partner.p);
+  if (c.mode === 'spar' && c.partner && !c.wrestle) c.heading = yaw(p, c.partner.p);
   if (c.mode === 'eat') c.heading = yaw(p, food.position);
   if (c.mode === 'drink')
     c.heading = yaw(p, c.drinkTarget === 'puddle' ? waterPuddle.pos : milk.position);
@@ -1719,6 +1791,7 @@ function update(dt) {
   stepSocial(dt);
   stepProps(dt);
   mendClaws();
+  mendShoji();
   stepPlush(dt);
   litterStep(dt);
   nuisanceStep(dt);
@@ -1728,12 +1801,14 @@ function update(dt) {
   observeJournals();
 }
 function stepGroup(dt) {
+  for (const c of cats) if (c.pursuit && c.mode === 'flee' && c.partner?.mode === 'pursue') updatePursuit(c);
   planRoutes();
   for (let a of cats) {
     a.px = a.p.x;
     a.pz = a.p.z;
     tick(a, dt);
   }
+  for (const a of cats) if (a.wrestle && a.lead) moveWrestlers(a, a.partner);
   separate(dt);
   for (let a of cats) {
     let speed = a.flight?.step

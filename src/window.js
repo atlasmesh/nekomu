@@ -1,10 +1,10 @@
 // One clear spot between the houseplant and the carton. The bird, the
 // drop on the glass and the cat's gaze all use room coordinates.
-function makeSparrow() {
+function makeSparrow(parent = room) {
   // A narrow outer lip on the crossbar keeps the feet and folded wings
   // on the garden side of the glass.
-  box(room, trim, -1, 1.175, -2.94, 3.16, 0.03, 0.16, 0.004);
-  const bird = group(group(room)), body = group(bird), skull = group(body, 0.04, 0.033, 0);
+  box(parent, trim, paneX, 1.175, pane.z - 0.10, paneW, 0.03, 0.16, 0.004);
+  const bird = group(group(parent)), body = group(bird), skull = group(body, 0.04, 0.033, 0);
   const wing = [], feet = group(bird);
   const chestnut = mat(0x9d5934), sable = mat(0x49352d), buff = mat(0xffe4b6), black = mat(0x211b19);
   oval(body, chestnut, 0, 0, 0, 0.074, 0.044, 0.042, false).rotation.z = 0.28;
@@ -46,7 +46,8 @@ function considerWindow(c) {
 function visitWindow(c) {
   if (cats.some((o) => o !== c && (o.mode === 'windowWalk' || o.mode === 'windowWatch'))) return false;
   const close = windowSubject() === 'rain';
-  const dest = V(-0.95, 0, close ? pane.z + 0.354 * c.size : -1.27);
+  const dest = windowStand.clone();
+  if (close) dest.z = pane.z + 0.354 * c.size;
   if (!clear(dest, 0.4, c)) return false;
   windowNext = t + rn(36, 65);
   go(c, dest, 'windowWalk');
@@ -72,17 +73,17 @@ function windowLabel(c) {
 }
 
 // Glide onto the outside of the crossbar, hop sideways, then take off.
-function birdFrame(age, dir) {
-  const { bird, body, skull, wing, feet } = sparrow;
+function birdFrame(age, dir, model = sparrow) {
+  const { bird, body, skull, wing, feet } = model;
   const incoming = 1 - sm(0, 1.7, age), outgoing = sm(5.15, 6.9, age),
     hop = sm(3.1, 3.4, age), jump = sin(PI * hop),
     flying = 1 - sm(1.28, 1.75, age) + sm(4.94, 5.31, age),
     beat = sin(52 * age);
   bird.visible = true;
   bird.position.set(
-    -1 + dir * (-2.24 * incoming + 2.24 * outgoing + 0.31 * (hop - 0.5)),
+    paneX + dir * (-2.24 * incoming + 2.24 * outgoing + 0.31 * (hop - 0.5)),
     1.253 + 0.51 * incoming + 0.9 * outgoing + 0.086 * jump + 0.018 * flying * (1 - beat),
-    -2.95 - 0.13 * flying - 0.09 * (incoming + outgoing),
+    pane.z - 0.11 - 0.13 * flying - 0.09 * (incoming + outgoing),
   );
   bird.rotation.y = dir === 1 ? 0 : PI;
   body.rotation.z = 0.22 * outgoing - 0.16 * incoming + 0.1 * jump + 0.03 * sin(age * 6);
@@ -107,7 +108,7 @@ function dropFrame(c, target, age) {
     mix(0.81, max(0.23, 0.245 * c.size), fall) - 0.12 * slip,
     pane.z,
   );
-  if (target.y > pane.bottom)
+  if (!inReplay(c) && target.y > pane.bottom)
     glassUniforms.watchedDrop.value.set(target.x - pane.left, target.y - pane.bottom);
   target.y = max(target.y, pane.bottom);
 }

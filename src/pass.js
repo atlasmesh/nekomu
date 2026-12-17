@@ -37,9 +37,14 @@ function resetSlip(c) {
   c.lastPass = -2;
 }
 function closeContact(a, b) {
+  if (a.partner !== b) return false;
+  // The broad sleeping discs include empty space above the flank. Let
+  // the visitor lean over it only on the final step to the chosen spot.
+  const visitor = a.teaseApproach || a.visitPlan ? a : b;
+  if (visitor.visitPlan || (visitor.teaseApproach && range(visitor.p, visitor.goal) < 0.14)) return true;
   // A plush spans the gap between two muzzles. Keep the usual collision
   // avoidance on the approach, even when one cat has to pass the other.
-  return a.partner === b && a.mode !== 'pursue' && a.mode !== 'flee' &&
+  return a.mode !== 'pursue' && a.mode !== 'flee' &&
     !(a.mode === 'meet' && a.social === 'plush') && !guardsRest(a) && !guardsRest(b);
 }
 function planRoutes() {
@@ -328,6 +333,7 @@ function contactBody(c) {
 }
 function separate(dt) {
   for (let a of cats) {
+    if (a.sleepPlan?.snug) settleSnuggle(a, dt);
     contactBody(a);
     a.overlap = 0;
     a.pushX = a.pushZ = 0;
@@ -338,6 +344,9 @@ function separate(dt) {
         let a = cats[i],
           b = cats[k];
         if (closeContact(a, b)) continue;
+        // The backs were aligned against the curled coats. Retain the
+        // ordinary, wider collision discs for every other passing cat.
+        if (a.snuggleWith === b && b.snuggleWith === a && (a.sleepPlan?.snug || b.sleepPlan?.snug)) continue;
         if (a.place || b.place || abs(a.p.y - b.p.y) > 0.145 || range(a.p, b.p) > 0.709)
           continue;
         let x = a.p.x - b.p.x,
@@ -396,7 +405,7 @@ function separate(dt) {
         a.pushZ += dz * depth;
         b.pushX -= dx * depth;
         b.pushZ -= dz * depth;
-        let A = mobility(a), B = mobility(b);
+        let A = mobility(a, b), B = mobility(b, a);
         // Keep gentle separation for glancing touches, but resolve deep
         // multi-cat overlaps fast enough to prevent piling up.
         let rate = min(1.45, 0.52 + 3.2 * max(0, depth - 0.032));
@@ -439,7 +448,10 @@ function separate(dt) {
         }
       }
 }
-function mobility(c) {
+function mobility(c, other) {
+  if (c.wrestle) return 0;
+  // On the approach, let the visitor take the whole correction.
+  if (other.flock?.back && other.flock.leader === c) return 0;
   if (c.mode === 'claw') return 0;
   if (c === passenger || c.flight || tucked(c) || (c === curious && !c.travelling) || guardsRest(c) || c.mode === 'plushPick' || c.mode === 'tug') return 0;
   if (c.exit) return 0.02 + 0.03 * max(0, c.exit.position);

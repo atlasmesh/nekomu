@@ -135,7 +135,8 @@ function jumpTick(c, dt) {
     S = c.size;
   if (c.mode === 'coil') {
     if (!j.ready) {
-      if (abs(ang(j.dir - c.dir)) > 0.044 || c.sit > 0.08 || c.curl > 0.08 || c.stretch > 0.08) {
+      if (abs(ang(j.dir - c.dir)) > 0.044 || c.sit > 0.08 || c.curl > 0.08 || c.stretch > 0.08 ||
+          c.loaf > 0.08 || c.sideSit > 0.08) {
         c.since = t;
         return;
       }

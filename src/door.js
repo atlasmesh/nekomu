@@ -2,8 +2,6 @@
 // cat at a time, even if the order changes halfway through a crossing.
 // Only the cat actually in the passage may walk beyond the room boundary.
 let requested = 5, passenger = null;
-const landing = V(-2.26, 0, -1.50);
-const queueSpots = [landing, V(-1.62, 0, -1.21), V(-1.08, 0, -0.78)];
 const doorwayClip = [new T.Plane(V(1, 0, 0), 3.6)];
 renderer.localClippingEnabled = true;
 
@@ -36,7 +34,6 @@ function count(n, persist = true) {
   homeOrder.forEach((id, i) => { rank[id] = i; });
   arrangeRoom();
   if (persist) saveHousehold();
-  $('amount').value = requested;
   $('number').textContent = catCount(requested);
   $('minus').disabled = requested <= 1;
   $('plus').disabled = requested === MAX_CATS;
@@ -108,7 +105,7 @@ function swingFlap(dt) {
   let push = 0;
   if (passenger) {
     const way = passenger.mode === 'enter' ? 1 : -1;
-    const s = (passenger.p.x + 3.34) * way;
+    const s = (passenger.p.x - hallX + 0.04) * way;
     push = way * 1.22 * sm(-0.44, -0.27, s) * (1 - sm(0.16, 0.48, s));
   }
   if (abs(push) > abs(flapSwing) - 0.02 && push) {
@@ -123,6 +120,7 @@ function swingFlap(dt) {
 }
 function updateDoor(dt) {
   swingFlap(dt);
+  if (noren.visible) moveNoren(dt);
   if (passenger && (passenger.mode === 'enter' ? passenger.p.x >= landing.x : passenger.p.x < -4.3))
     finishPassage(passenger);
   let queued = passenger?.mode === 'leave' ? 1 : 0;

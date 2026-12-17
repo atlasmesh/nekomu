@@ -523,6 +523,35 @@ function spawnPuddle(hit, droppedBy) {
   if (typeof attractWaterDrinker === 'function') attractWaterDrinker(droppedBy);
 }
 
+// The room and motion viewer use the same contact, slide and release.
+// Impact effects and repairs belong to the live room.
+const shelfSlide = 0.146, shelfTravel = 0.113, shelfSpeed = 2 * shelfTravel / shelfSlide;
+function shelfMotion(p) {
+  const g = p.group;
+  if (p.state === 'ready') {
+    const c = cats.find((c) => c.knockProp === p && c.mode === 'knock' && c.knockAt !== null);
+    const a = c ? t - c.knockAt - firstTouch : -1;
+    const wobble = a > 0 ? sin(25 * a) * Math.exp(-6.5 * a) : 0;
+    const bumpWobble = c?.knockStyle === 'bump' ? 1.35 : 1;
+    g.rotation.x = (p.id === 'frame' ? -0.17 : 0) + 0.11 * bumpWobble * wobble;
+    g.rotation.z = c?.knockStyle === 'bump' ? -0.09 * p.side * wobble : 0;
+    g.position.z = p.home.z + p.height * 0.11 * bumpWobble * wobble;
+    return 0;
+  }
+  // Preserve the velocity at release, then follow a ballistic arc.
+  const age = t - p.release;
+  const u = cl(age / shelfSlide), air = max(0, age - shelfSlide);
+  g.position.z = p.home.z + shelfTravel * u * u + shelfSpeed * air;
+  g.position.x = p.home.x + p.side * 0.155 * air;
+  g.position.y = p.home.y - 4.905 * air * air;
+  g.rotation.x = p.id === 'toy'
+    ? (g.position.z - p.home.z) / p.height
+    : p.id === 'frame'
+      ? -0.17 + 0.62 * u * u + 9.1 * air
+      : 0.18 * u * u + 3.15 * air;
+  return air;
+}
+
 function stepProps(dt) {
   for (const p of shelfProps) {
     const g = p.group;
@@ -538,34 +567,13 @@ function stepProps(dt) {
     }
     if (p.state === 'spent') continue;
     if (p.state === 'ready') {
-      const c = cats.find((c) => c.knockProp === p && c.mode === 'knock' && c.knockAt !== null);
-      const a = c ? t - c.knockAt - firstTouch : -1;
-      const wobble = a > 0 ? sin(25 * a) * Math.exp(-6.5 * a) : 0;
-      const bumpWobble = c?.knockStyle === 'bump' ? 1.35 : 1;
-      g.rotation.x = (p.id === 'frame' ? -0.17 : 0) + 0.11 * bumpWobble * wobble;
-      g.rotation.z = c?.knockStyle === 'bump' ? -0.09 * p.side * wobble : 0;
-      g.position.z = p.home.z + p.height * 0.11 * bumpWobble * wobble;
+      shelfMotion(p);
       continue;
     }
     if (p.state === 'falling') {
-      // Slide to the edge with increasing speed. Preserve the velocity at
-      // release, then let the centre of mass follow a ballistic arc.
-      const age = t - p.release;
-      const slide = 0.146,
-        u = cl(age / slide),
-        air = max(0, age - slide);
-      const travel = 0.113,
-        speed = (2 * travel) / slide;
-      g.position.z = p.home.z + travel * u * u + speed * air;
-      g.position.x = p.home.x + p.side * 0.155 * air;
-      g.position.y = p.home.y - 4.905 * air * air;
+      const air = shelfMotion(p);
       const frame = p.id === 'frame',
         toy = p.id === 'toy';
-      g.rotation.x = toy
-        ? (g.position.z - p.home.z) / p.height
-        : frame
-          ? -0.17 + 0.62 * u * u + 9.1 * air
-          : 0.18 * u * u + 3.15 * air;
       if (air > 0 && g.parent !== p.world) p.world.add(g, p.shadow);
       const bottom = toy
         ? p.height
@@ -575,7 +583,7 @@ function stepProps(dt) {
         p.state = 'down';
         p.impact = t;
         p.vy = 1.96;
-        p.vz = speed * 0.82;
+        p.vz = shelfSpeed * 0.82;
         if (!toy) {
           if (p.id === 'vase') {
             // The vase does not shatter; it tips over, empties its water, and rolls slightly.

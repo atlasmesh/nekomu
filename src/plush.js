@@ -76,17 +76,19 @@ function plushModel(kind, outfit = 0) {
   return model.clone();
 }
 
-function plushPiece(kind, model, side = 0) {
+function plushPiece(kind, model, side = 0, p = plushPool.find((piece) => !piece.root.visible)) {
   // Reuse the shadows and glints as well as the shared model geometry.
-  let p = plushPool.find((p) => !p.root.visible);
   if (!p) {
     p = { root: group(plushRoom), shadow: ao(plushRoom, 0, 0, 0.31, 0.19, 0.5) };
     plushPool.push(p);
   }
   p.root.add(model);
-  p.root.visible = p.shadow.visible = true;
+  p.root.visible = true;
   p.root.scale.setScalar(1);
-  p.shadow.scale.x = side ? 0.58 : 1;
+  if (p.shadow) {
+    p.shadow.visible = true;
+    p.shadow.scale.x = side ? 0.58 : 1;
+  }
   const height = kind === 'fish' ? 0.037 : side === 1 ? 0.032 : 0.04;
   return Object.assign(p, {
     kind, model, side, height, outfit: model.userData.outfit, itemId: null,
@@ -360,9 +362,9 @@ function exposeStuffing(half, side) {
 function ripPlush(c) {
   const o = c.partner, p = c.plush;
   const [front, back] = p.model.children;
-  const q = plushPiece(p.kind, back, 1);
+  const q = plushPiece(p.kind, back, 1, p.spare);
   p.side = -1;
-  p.shadow.scale.x = 0.58;
+  if (p.shadow) p.shadow.scale.x = 0.58;
   const seam = p.root.position.clone();
   const stretch = p.root.scale.x;
   for (const [piece, half] of [[p, front], [q, back]]) {
@@ -373,14 +375,36 @@ function ripPlush(c) {
     piece.root.scale.x = stretch;
     piece.releasePose = { pos: piece.root.position.clone(), q: piece.root.quaternion.clone(), stretch };
   }
-  puffStuffing(seam);
+  puffStuffing(seam, 0, p.puff);
   cancelPair(c);
   o.plush = q;
   // Sometimes both leave with a souvenir. More often one drops its end.
   const take = rand();
   p.take = take < 0.68;
   q.take = take > 0.48;
-  for (const k of [c, o]) act(k, 'plushRecoil', 0.55);
+  for (const k of [c, o]) recoilWithPlush(k);
+}
+
+function recoilWithPlush(c) {
+  act(c, 'plushRecoil', tugRecovery);
+  const away = ahead(c.p, c.dir, -0.058 * c.size);
+  if (canTugStep(c, away)) startTugStep(c, away, 0, true, 0.46);
+}
+
+function letGoOfPlush(carrier, winner) {
+  const p = carrier.plush;
+  const loser = carrier === winner ? carrier.partner : carrier;
+  // The winner keeps the actual toy, including its outfit. Start at the
+  // last shared grip, even if the challenger is now holding the other end.
+  const { position, quaternion, scale } = p.root;
+  p.releasePose = { pos: position.clone(), q: quaternion.clone(), stretch: scale.x };
+  carrier.plush = null;
+  cancelPair(carrier);
+  winner.plush = p;
+  p.claimedBy = winner;
+  p.take = true;
+  act(loser, 'sit', 1.4);
+  recoilWithPlush(winner);
 }
 
 function plushTick(c, age) {
@@ -393,11 +417,133 @@ function plushTick(c, age) {
     if (p.biteAt !== null && t - p.biteAt > 1.56) carryPlush(c);
   } else if (c.mode === 'tug') {
     c.heading = yaw(c.p, c.partner.p);
-    if (p && age > c.timer) ripPlush(c);
+    const beat = tugTime(c, age);
+    if (p && age > c.timer) {
+      if (c.tugPlan?.winner) letGoOfPlush(c, c.tugPlan.winner);
+      else ripPlush(c);
+    } else if (p && beat >= 0.86) {
+      const reply = beat >= 1.88;
+      const start = reply ? 1.88 : 0.86;
+      if (c.tugStep?.start !== start) tradeTugStep(c, c.partner, start, reply);
+    }
   } else if (age > c.timer) {
     if (p.take) go(c, choose(c, rn(1.25, 2.1), c.dir + PI + rn(-0.8, 0.8)), 'carry');
     else act(c, 'plushDrop', 1.4);
   }
+}
+
+const tugGripTime = 0.2, tugDuration = 3.45, tugRecovery = 0.8;
+
+function planTug(a, b) {
+  const draw = motionRandom(a);
+  const lead = gestureEnergy(a), rival = gestureEnergy(b);
+  const energy = (lead + rival) / 2;
+  const affinity = catAffinity(a, b);
+  // A tired cat is more inclined to yield, especially to a friend.
+  const yieldOdds = cl(0.48 - 0.38 * energy + 0.16 * affinity, 0.1, 0.68);
+  const edge = cl(0.5 + 0.48 * (lead - rival) + 0.55 * (a.size - b.size), 0.12, 0.88);
+  const winner = draw() < yieldOdds ? (draw() < edge ? a : b) : null;
+  const end = !winner ? tugDuration : winner === b ? 2.58 : draw() < 0.5 ? 1.56 : 2.8;
+  const pace = 0.9 + 0.2 * energy + draw(-0.09, 0.09);
+  return {
+    winner, pace, duration: tugGripTime + (end - tugGripTime) / pace,
+    mirror: draw() < 0.5 + 0.23 * a.pawBias ? 1 : -1,
+    shake: draw() < 0.3 + 0.62 * energy ? draw(0.82, 1.06) : draw(0.1, 0.36),
+    lead: 0.88 + 0.22 * lead + draw(-0.06, 0.06),
+    rival: 0.88 + 0.22 * rival + draw(-0.06, 0.06),
+  };
+}
+
+function startPlushTug(a, b) {
+  // Share one clock and one outcome. The viewer always shows the full tear.
+  const plan = inReplay(a) ? null : planTug(a, b);
+  for (const cat of [a, b]) {
+    act(cat, 'tug', plan?.duration ?? tugDuration);
+    cat.lead = cat === a;
+    cat.tugPlan = plan;
+  }
+}
+
+function tugTime(c, age) {
+  return age + max(0, age - tugGripTime) * ((c.tugPlan?.pace ?? 1) - 1);
+}
+
+function canTugStep(c, to) {
+  return c.ground && valid(to) && straightWalk(c.p, to) && clear(to, 0.36, c, c.partner);
+}
+
+function startTugStep(c, to, start, back, duration) {
+  c.tugStep = { start, back, duration, from: c.p.clone(), to, pads: c.ground.map(g => g.support.clone()) };
+}
+
+function tradeTugStep(a, b, start, reply) {
+  // Move both by the same distance. The loser must take a step forward
+  // or the cloth will leave its mouth. Brace in place in a tight corner.
+  const dir = yaw(a.p, b.p);
+  const strength = reply ? a.tugPlan?.rival : a.tugPlan?.lead;
+  const distance = (reply ? 0.128 : -0.097) * min(a.size, b.size) * (strength ?? 1);
+  const toA = ahead(a.p, dir, distance), toB = ahead(b.p, dir, distance);
+  if (!canTugStep(a, toA) || !canTugStep(b, toB)) {
+    a.tugStep = { start, done: true };
+    return;
+  }
+  startTugStep(a, toA, start, !reply, 0.66);
+  startTugStep(b, toB, start, reply, 0.66);
+}
+
+function tugFootfalls(c) {
+  const step = c.tugStep;
+  const u = cl((tugTime(c, t - c.since) - step.start) / step.duration);
+  c.p.lerpVectors(step.from, step.to, sm(0.08, 0.9, u));
+  // The cat pulling back lifts a hind foot first. Keep the other pads
+  // anchored in the room until their turn, even as the shoulders move.
+  const order = step.back ? [3, 1, 0, 2] : [0, 2, 3, 1];
+  for (const [i, g] of c.ground.entries()) {
+    const v = cl((u - 0.23 * order[i]) / 0.31);
+    const home = neutral(i);
+    const target = worldFoot(c, home.x, home.z).sub(c.p).add(step.to);
+    // Leave a valid swing for strideTick if another command interrupts.
+    g.u = g.swing = v;
+    g.air = v > 0 && v < 1;
+    if (g.air) {
+      g.liftOff = step.pads[i];
+      g.target = target;
+      g.targetYaw = c.dir;
+      g.duration = 0.31 * step.duration;
+      g.settle = false;
+    } else if (v === 1) g.support.copy(target);
+    g.p = localFoot(c, g.air ? step.pads[i].clone().lerp(target, sm(0, 1, v)) : g.support);
+    g.p.y = (i < 2 ? 0.029 : 0.021) * hump(v);
+    g.roll = (step.back ? -0.18 : 0.32) * hump(v);
+    g.heading = c.dir;
+    g.yaw = 0;
+  }
+  step.done = u >= 1;
+}
+
+function tugFrame(c, age) {
+  // A short wind-up, a fast pull, then a hold. The longer beats land
+  // on the two backward steps, with a double shake between them.
+  const role = c.lead ? 1 : -1;
+  const plan = c.tugPlan;
+  age = tugTime(c, age);
+  const mirror = plan?.mirror ?? ((c.lead ? c.id : c.partner.id) % 2 ? -1 : 1);
+  const first = restPulse(age, 0.2, 0.32, 0.44, 0.57);
+  const answer = restPulse(age, 0.44, 0.61, 0.81, 1.01);
+  const retreat = restPulse(age, 0.87, 1.11, 1.32, 1.5);
+  const twist = (plan?.shake ?? 1) *
+    (restPulse(age, 1.41, 1.54, 1.58, 1.72) - restPulse(age, 1.61, 1.77, 1.81, 1.96));
+  const counter = restPulse(age, 1.88, 2.13, 2.36, 2.6);
+  const snap = restPulse(age, 2.52, 2.67, 2.73, 2.95);
+  const effort = (first + retreat + snap) * (plan?.lead ?? 1) -
+    (answer + counter) * (plan?.rival ?? 1) - 0.76 * twist;
+  const pull = mix(0.52 * sm(0, tugGripTime, age) + role * 1.65 * effort, 1.32, sm(2.82, 3.39, age));
+  // Opposite local axes put both muzzles on the same side of the seam.
+  // The yielding cat follows the motion with less of a twist.
+  const windup = restPulse(age, 2.32, 2.46, 2.49, 2.6);
+  const swing = mirror * role * (0.44 * first - 0.78 * answer + 0.63 * retreat - twist + 0.82 * counter + 0.4 * windup - snap);
+  const drive = max(0, role * effort);
+  return { pull, swing: swing * (0.58 + 0.42 * drive), drive };
 }
 
 // Sample after both head matrices have been posed for this frame. The
@@ -409,7 +555,7 @@ function plushGrip(c) {
   return grip;
 }
 
-function posePlush() {
+function posePlush(pieces = plushPool) {
   for (const c of cats) {
     const p = c.plush;
     if (!p || c.mode === 'plushSearch') continue;
@@ -442,7 +588,7 @@ function posePlush() {
       if (p.foldedEar) p.foldedEar.rotation.x = hug * (0.6 + 0.28 * h.squeeze);
     } else if (c.mode === 'tug') {
       const b = plushGrip(c.partner);
-      const grip = sm(0, 0.34, age);
+      const grip = sm(0, tugGripTime, age);
       // Fit the cloth between the bites, stretching only along the seam's normal.
       const across = rot(0, yaw(a, b) - PI / 2, atan2(b.y - a.y, range(a, b)));
       root.position.copy(a).lerp(b, 0.5 * grip);
@@ -450,7 +596,7 @@ function posePlush() {
       root.scale.x = mix(1, cl(a.distanceTo(b) / 0.132, 0.66, 1.62), grip);
     } else if (c.mode === 'plushRecoil') {
       const start = p.releasePose;
-      const recover = sm(0, 0.14, age);
+      const recover = sm(0, p.side ? 0.14 : 0.29, age);
       root.position.lerpVectors(start.pos, a, recover);
       root.quaternion.copy(start.q).slerp(held, sm(0.08, 0.55, age));
       root.scale.x = mix(start.stretch, 1, recover);
@@ -459,7 +605,7 @@ function posePlush() {
       root.quaternion.copy(held);
     }
   }
-  for (const p of plushPool) {
+  for (const p of pieces) {
     if (!p.root.visible) continue;
     const pos = p.root.position;
     p.shadow.position.set(pos.x, 0.002, pos.z);
@@ -470,17 +616,21 @@ function posePlush() {
 }
 
 const cottonPuffs = [];
-function puffStuffing(seam, floorY = 0) {
-  let puff = cottonPuffs.find((g) => !g.visible);
+function makeCottonPuff(parent) {
+  const puff = group(parent);
+  puff.visible = false;
+  for (let i = 0; i < 10; i++) {
+    const tuft = group(puff);
+    tuft.rotation.z = i * 2.4;
+    oval(tuft, stuffing, 0, 0, 0, 0.85, 0.78, 0.95, false);
+    oval(tuft, stuffing, 0.56, 0.32, 0, 0.66, 0.59, 0.68, false);
+    oval(tuft, stuffing, -0.67, 0.12, 0, 0.59, 0.62, 0.58, false);
+  }
+  return puff;
+}
+function puffStuffing(seam, floorY = 0, puff = cottonPuffs.find((g) => !g.visible)) {
   if (!puff) {
-    puff = group(plushRoom);
-    for (let i = 0; i < 10; i++) {
-      const tuft = group(puff);
-      tuft.rotation.z = i * 2.4;
-      oval(tuft, stuffing, 0, 0, 0, 0.85, 0.78, 0.95, false);
-      oval(tuft, stuffing, 0.56, 0.32, 0, 0.66, 0.59, 0.68, false);
-      oval(tuft, stuffing, -0.67, 0.12, 0, 0.59, 0.62, 0.58, false);
-    }
+    puff = makeCottonPuff(plushRoom);
     cottonPuffs.push(puff);
   }
   puff.visible = true;
@@ -556,15 +706,16 @@ function stepPlush(dt) {
       }
     }
   }
-  for (const puff of cottonPuffs) {
-    if (!puff.visible) continue;
-    const age = t - puff.userData.start;
-    puff.visible = age < 1.1;
-    puff.children.forEach((tuft, i) => {
-      const r = (0.12 + 0.12 * sin(i * 4)) * (1 - Math.exp(-age * 4));
-      const y = (0.56 + 0.32 * cos(i)) * age - 1.43 * age * age;
-      tuft.position.set(r * sin(i * 2.4), max(puff.userData.floorY + 0.009 - puff.position.y, y), r * cos(i * 2.4));
-      tuft.scale.setScalar((0.011 + 0.004 * cos(i)) * sm(1.1, 0.48, age));
-    });
-  }
+  for (const puff of cottonPuffs) if (puff.visible) stepCottonPuff(puff);
+}
+
+function stepCottonPuff(puff) {
+  const age = t - puff.userData.start;
+  puff.visible = age < 1.1;
+  puff.children.forEach((tuft, i) => {
+    const r = (0.12 + 0.12 * sin(i * 4)) * (1 - Math.exp(-age * 4));
+    const y = (0.56 + 0.32 * cos(i)) * age - 1.43 * age * age;
+    tuft.position.set(r * sin(i * 2.4), max(puff.userData.floorY + 0.009 - puff.position.y, y), r * cos(i * 2.4));
+    tuft.scale.setScalar((0.011 + 0.004 * cos(i)) * sm(1.1, 0.48, age));
+  });
 }

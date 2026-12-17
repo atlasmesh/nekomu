@@ -95,7 +95,7 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
     Object.assign(s.uniforms, coatUniforms);
     if (eyeUniforms) Object.assign(s.uniforms, eyeUniforms);
     s.vertexShader =
-      'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo;\n' +
+      'uniform vec3 baseCoat,darkCoat; uniform float pattern,catNo,seatPressure;\n' +
       (custom() ? 'uniform vec4 bands,bib,patches;\n' : '') +
       (eyeUniforms ? 'varying float vEyeGlow;\n' : '') +
       s.vertexShader.replace(
@@ -134,11 +134,19 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
   }`
             : ''),
       );
-    // restEar turns the pinna. Allow its soft edge and the hair on it to
-    // compress together at paw level. Whiskers bend back along the floor.
+    // Compress the skin and guard hairs together. The bind position keeps
+    // the tail and feet out of the soft pad under the seated pelvis.
     s.vertexShader = s.vertexShader.replace(
       '#include <skinning_vertex>',
       `#include <skinning_vertex>
+      if (seatPressure > 0. && transformed.y < .052 && position.y > .112 && position.z < -.065) {
+        float pad = seatPressure * smoothstep(.112,.15,position.y)
+          * (1. - smoothstep(-.13,-.065,position.z))
+          * (1. - smoothstep(.011,.052,transformed.y));
+        transformed.y = mix(transformed.y,.0006 + .025 * transformed.y,pad);
+        transformed.xz += (transformed.xz - vec2(0.,-.152)) * vec2(.13,.085) * pad;
+      }
+      // The soft ear rim compresses at paw level. Whiskers bend along the floor.
       if (transformed.y < .006) {
         bool ear = skinIndex.x == 40. || skinIndex.x == 41.;
         bool whisker = skinIndex.x == 39. && color.r < 0. && abs(position.x) > .03;
@@ -169,20 +177,20 @@ function colorMat(coatUniforms, furry, furUniforms, eyeUniforms) {
   return m;
 }
 const rigCount = 55;
-function makeRig(id) {
+function makeRig() {
   let root = group(),
     bones = Array.from({ length: rigCount }, () => new T.Bone()),
     skel = new T.Skeleton(bones),
     coatUniforms = {
       baseCoat: { value: new T.Color() }, darkCoat: { value: new T.Color() },
-      pattern: { value: 0 }, catNo: { value: 0 },
+      pattern: { value: 0 }, catNo: { value: 0 }, seatPressure: { value: 0 },
       bands: { value: new T.Vector4(-1, 0, 0, 0) },
       bib: { value: new T.Vector4() }, patches: { value: new T.Vector4() },
     },
     furUniforms = makeFurUniforms(),
     eyeUniforms = {
       eyeGlow: { value: 0 },
-      eyeGlowCol: { value: C(tapetumPalette[id % tapetumPalette.length]) },
+      eyeGlowCol: { value: C() },
     };
   function make(g, hair = false) {
     let o = new T.SkinnedMesh(g, colorMat(coatUniforms, hair, hair ? furUniforms : null, hair ? null : eyeUniforms));

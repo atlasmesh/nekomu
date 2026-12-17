@@ -95,8 +95,10 @@ function buildWorkArea() {
 
   // Place on the open area of the circular rug (-0.85, -0.84), well clear of
   // the sofa, bookcase, bed, cartons, cat tower, and litter box.
-  const g = group(room, -0.92, 0, -0.86);
-  g.rotation.y = 0.28;
+  const root = group(room, -0.92, 0, -0.86);
+  root.rotation.y = 0.28;
+  const g = group(root);
+  g.name = 'laptop';
   g.userData.skip = true;
   ao(g, 0, 0, 0.78, 0.58, 0.42);
 
@@ -112,7 +114,7 @@ function buildWorkArea() {
   const penMat = mat(0x3a4954, { roughness: 0.42 });
 
   // Low floor work mat
-  box(g, deskMat, 0, 0.003, 0, 0.62, 0.006, 0.44, 0.003, false);
+  box(g, deskMat, 0, 0.003, 0, 0.62, 0.006, 0.44, 0.003);
 
   // Open laptop (left-center)
   const laptop = group(g, -0.09, 0.006, 0.02);
@@ -140,16 +142,16 @@ function buildWorkArea() {
   const pen = cyl(g, penMat, 0.255, 0.011, -0.05, 0.0045, 0.0045, 0.135, 8);
   pen.rotation.set(PI / 2, 0, 0.35);
 
-  g.updateMatrixWorld(true);
-  const sitPoint = g.localToWorld(V(-0.04, 0, 0.035));
+  root.updateMatrixWorld(true);
+  const sitPoint = root.localToWorld(V(-0.04, 0, 0.035));
   sitPoint.y = 0;
 
   return {
-    g,
-    center: g.position.clone(),
+    g: root,
+    center: root.position.clone(),
     sitPoint,
     sitY: 0.019,
-    yaw: g.rotation.y,
+    yaw: root.rotation.y,
     owner: null,
   };
 }
@@ -447,18 +449,18 @@ function rubTail(rb, angle, yaw, tm, f) {
 
 // R12: Seek the work area (sit/loaf right on top of the laptop/book) or
 // deliberately cut across in front of the close camera's line of sight.
+function visitMat(c) {
+  workArea.owner = c;
+  c.interfere = { kind: 'work' };
+  go(c, workArea.sitPoint, 'interferewalk');
+}
 function seekInterfere(c, allowSelected = false) {
   if (!canNuisance(c, allowSelected) || t < (c.interfereCooldown || 0)) return false;
 
-  // Option A: Take over the open laptop / book on the rug.
-  if (!workArea.owner && clear(workArea.sitPoint, 0.44, c)) {
-    const d = range(c.p, workArea.sitPoint);
-    if (d < 3.1) {
-      workArea.owner = c;
-      c.interfere = { kind: 'work' };
-      go(c, workArea.sitPoint, 'interferewalk');
-      return true;
-    }
+  // Option A: Take over the mat or the open laptop.
+  if (!workArea.owner && clear(workArea.sitPoint, 0.44, c) && range(c.p, workArea.sitPoint) < 3.1) {
+    visitMat(c);
+    return true;
   }
 
   // Option B: Deliberately walk right across the viewer's line of sight.
@@ -539,7 +541,7 @@ function nuisanceStep(dt) {
 
   for (let i = 0; i < cats.length; i++) {
     const c = cats[i];
-    if (!canNuisance(c)) continue;
+    if (c.flock?.kind === 'snuggle' || !canNuisance(c)) continue;
     if (!['wait', 'sit', 'greet', 'walk'].includes(c.mode)) continue;
 
     // Close follow camera: higher chance of circling rub or crossing in front.

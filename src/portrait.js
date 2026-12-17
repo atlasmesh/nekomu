@@ -13,7 +13,7 @@ function createPortrait() {
   light.position.set(1.5, 2, 1);
   stage.add(new T.HemisphereLight(0xfffaff, 0xffdac4, 1.85), light);
   const cam = new T.OrthographicCamera(-.405, .405, .27, -.27, .01, 6);
-  const c = makeRig(0);
+  const c = makeRig();
   stage.add(c.root);
   c.model.geometry = modelHigh;
   c.hair.visible = true;

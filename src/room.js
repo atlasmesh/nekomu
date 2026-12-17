@@ -92,7 +92,7 @@ let planks = oakTex.clone();
 planks.repeat.set(3.5, 3);
 const floor = mesh(
   scene,
-  new T.PlaneGeometry(6.6, 5.6),
+  new T.PlaneGeometry(roomSize.width, roomSize.depth),
   mat(0xf3e3d2, { map: planks, roughness: 0.62, bumpMap: planks, bumpScale: 0.004 }),
   0,
   0,
@@ -100,6 +100,12 @@ const floor = mesh(
   false,
 );
 floor.rotation.x = -PI / 2;
+function fitFloor(surface, size, finish, look = roomLook) {
+  const sx = size.width / roomSizes.standard.width, sz = size.depth / roomSizes.standard.depth;
+  surface.position.set(size.x, 0, size.z);
+  surface.scale.set(sx, sz, 1);
+  dressFloor(surface.material, size, finish, look);
+}
 let linen = texture(256, (g, n) => {
   g.fillStyle = '#ebdfcf';
   g.fillRect(0, 0, n, n);
@@ -115,34 +121,38 @@ function cloth(c) {
 }
 const plaster = mat(0xeee2cd),
   trim = mat(0xfff5e5);
+// The window, skirting and cat doorway share a wooden finish in the tatami room.
+const joinery = trim.clone();
 let room = group();
-let walls = [];
+const walls = [];
 function wall(x, y, z, w, h, d) {
-  let o = box(room, plaster, x, y, z, w, h, d);
-  walls.push(o);
-  return o;
+  const panel = box(room, plaster, x, y, z, w, h, d);
+  walls.push(panel);
+  return panel;
 }
-wall(-2.94, 1.5, -2.84, 0.72, 3, 0.08);
-wall(1.94, 1.5, -2.84, 2.72, 3, 0.08);
-wall(-1, 2.73, -2.84, 3.16, 0.54, 0.08);
-wall(-1, 0.067, -2.84, 3.16, 0.134, 0.08);
-box(room, trim, 0, 0.063, -2.78, 6.6, 0.126, 0.04, 0.003);
-const doorZ = -1.94;
-// Half width and height of the pet flap opening cut into the hall wall.
-const flapW = 0.21, flapH = 0.48;
-const rightWall = wall(3.34, 1.5, 0, 0.08, 3, 5.6);
-box(room, trim, 3.282, 0.063, 0, 0.038, 0.126, 5.6, 0.003);
+wall((hallX + pane.left) / 2, 1.5, pane.z, pane.left - hallX, 3, 0.08);
+const backPanel = wall((pane.right + roomSize.right) / 2, 1.5, pane.z, roomSize.right - pane.right, 3, 0.08);
+wall(paneX, (3 + pane.top) / 2, pane.z, paneW, 3 - pane.top, 0.08);
+wall(paneX, pane.bottom / 2, pane.z, paneW, pane.bottom, 0.08);
+const backTrim = box(room, joinery, 0, 0.063, backZ + 0.02, roomSize.width, 0.126, 0.04, 0.003);
+// The scratch marks belong to the wall mount, not the stretchable panel.
+const rightWall = group(room, roomSize.right + 0.04, 1.5, 0);
+walls.push(rightWall);
+const sidePanel = box(rightWall, plaster, 0, 0, 0, 0.08, 3, roomSize.depth);
+const sideTrim = box(room, joinery, roomSize.right - 0.018, 0.063, 0, 0.038, 0.126, roomSize.depth, 0.003);
+const hallEnd = [];
 // The room door opens out to the hall, clear of the cushion and bookcase.
 function hallDoor() {
-  const z = 1.28, half = 0.438, height = 2.06;
-  wall(-3.34, (flapH + 3) / 2, doorZ, 0.08, 3 - flapH, 0.5);
-  for (const s of [-1, 1]) wall(-3.34, flapH / 2, doorZ + s * (flapW + 0.25) / 2, 0.08, flapH, 0.25 - flapW);
-  for (const [a, b] of [[-2.8, doorZ - 0.25], [doorZ + 0.25, z - half], [z + half, 2.8]]) {
-    wall(-3.34, 1.5, (a + b) / 2, 0.08, 3, b - a);
-    box(room, trim, -3.282, 0.063, (a + b) / 2, 0.038, 0.126, b - a, 0.003);
+  const { z, half } = hallEntry, height = 2.06;
+  wall(hallX - 0.04, (flapH + 3) / 2, doorZ, 0.08, 3 - flapH, 0.5);
+  for (const s of [-1, 1]) wall(hallX - 0.04, flapH / 2, doorZ + s * (flapW + 0.25) / 2, 0.08, flapH, 0.25 - flapW);
+  for (const [a, b] of [[backZ, doorZ - 0.25], [doorZ + 0.25, z - half], [z + half, roomSize.front]]) {
+    const panel = wall(hallX - 0.04, 1.5, (a + b) / 2, 0.08, 3, b - a);
+    const rail = box(room, joinery, hallX + 0.018, 0.063, (a + b) / 2, 0.038, 0.126, b - a, 0.003);
+    if (b === roomSize.front) hallEnd.push(panel, rail);
   }
-  wall(-3.34, (height + 3) / 2, z, 0.08, 3 - height, half * 2);
-  const door = group(room, -3.315, 0, z);
+  wall(hallX - 0.04, (height + 3) / 2, z, 0.08, 3 - height, half * 2);
+  const door = group(room, hallX - 0.015, 0, z);
   door.rotation.y = PI / 2;
   box(door, walnut, 0, 1.03, 0, 0.89, 2.06, 0.042);
   box(door, wood, 0, 1.03, 0.021, 0.854, 2.035, 0.03, 0.005);
@@ -160,27 +170,30 @@ function hallDoor() {
   box(door, cloth(0x709185), 0, 0.005, 0.29, 0.92, 0.01, 0.48, 0.004);
   for (const s of [-1, 1]) for (const x of [0.365, 0.397])
     box(door, trim, s * x, 0.011, 0.29, 0.012, 0.002, 0.46);
+  return door;
 }
-hallDoor();
-box(room, trim, 0, 0.063, 2.78, 6.6, 0.126, 0.04, 0.003);
-wall(0, 1.5, 2.84, 6.6, 3, 0.08);
-for (let x of [-2.58, -1.53, -0.47, 0.58]) box(room, trim, x, 1.28, -2.8, 0.055, 2.36, 0.135, 0.007);
-for (let y of [0.14, 1.16, 2.46]) box(room, trim, -1, y, -2.796, 3.24, 0.06, 0.15, 0.007);
-box(room, wood, -1, 0.132, -2.73, 3.37, 0.038, 0.28, 0.007);
+const hingedDoor = hallDoor();
+const frontTrim = box(room, joinery, 0, 0.063, roomSize.front - 0.02, roomSize.width, 0.126, 0.04, 0.003);
+const frontPanel = wall(0, 1.5, roomSize.front + 0.04, roomSize.width, 3, 0.08);
+for (let x of [pane.left, paneX - 0.53, paneX + 0.53, pane.right]) box(room, joinery, x, 1.28, backZ, 0.055, 2.36, 0.135, 0.007);
+for (const y of [0.14, pane.top]) box(room, joinery, paneX, y, backZ + 0.004, paneW + 0.08, 0.06, 0.15, 0.007);
+const glassRail = box(room, joinery, paneX, 1.16, backZ + 0.004, paneW + 0.08, 0.06, 0.15, 0.007);
+box(room, wood, paneX, 0.132, backZ + 0.07, paneW + 0.21, 0.038, 0.28, 0.007);
 // A pet flap set straight into the hall wall, hinged along its top edge.
 function catDoor() {
-  const frame = group(room, -3.34, 0, doorZ);
+  const frame = group(room, hallX - 0.04, 0, doorZ);
   frame.rotation.y = PI / 2;
   const w = flapW, h = flapH, dark = mat(0x1d1715);
   // Line the cut through the wall and finish the room side with a casing
-  // that stands proud of the baseboard and runs into the floor.
+  // that stands proud of the baseboard and runs into the floor. Project
+  // the lining 2 mm past the plaster to avoid coplanar faces at the cut.
   for (const s of [-1, 1]) {
-    box(frame, trim, s * (w + 0.006), h / 2, 0, 0.012, h, 0.08);
-    box(frame, trim, s * (w + 0.034), (h + 0.056) / 2, 0.062, 0.044, h + 0.056, 0.044, 0.006);
+    box(frame, joinery, s * (w + 0.004), h / 2, 0, 0.012, h, 0.084);
+    box(frame, joinery, s * (w + 0.034), (h + 0.056) / 2, 0.062, 0.044, h + 0.056, 0.044, 0.006);
   }
-  box(frame, trim, 0, h + 0.006, 0, w * 2 + 0.024, 0.012, 0.08);
-  box(frame, trim, 0, h + 0.034, 0.062, w * 2 + 0.112, 0.044, 0.044, 0.006);
-  box(frame, trim, 0, 0.003, 0.004, w * 2, 0.006, 0.088, 0.002, false);
+  box(frame, joinery, 0, h + 0.004, 0, w * 2 + 0.024, 0.012, 0.084);
+  box(frame, joinery, 0, h + 0.034, 0.062, w * 2 + 0.112, 0.044, 0.044, 0.006);
+  box(frame, joinery, 0, 0.003, 0.004, w * 2, 0.006, 0.088, 0.002, false);
   // A dim passage on the hall side, deep enough for the flap to swing into.
   for (const s of [-1, 1]) box(frame, dark, s * (w + 0.03), h / 2 + 0.03, -0.29, 0.02, h + 0.06, 0.5);
   box(frame, dark, 0, h + 0.05, -0.29, w * 2 + 0.08, 0.02, 0.5);
@@ -197,12 +210,13 @@ function catDoor() {
   const rod = cyl(hinge, rim, 0, 0, 0, 0.007, 0.007, w * 2 + 0.01, 12);
   rod.rotation.z = PI / 2;
   // The paw print above the casing.
-  oval(frame, trim, 0, h + 0.1, 0.044, 0.036, 0.022, 0.008);
-  for (let i = -1; i <= 1; i++) oval(frame, trim, i * 0.034, h + 0.146 - 0.011 * abs(i), 0.044, 0.012, 0.015, 0.007);
+  const paw = group(frame);
+  oval(paw, trim, 0, h + 0.1, 0.044, 0.036, 0.022, 0.008);
+  for (let i = -1; i <= 1; i++) oval(paw, trim, i * 0.034, h + 0.146 - 0.011 * abs(i), 0.044, 0.012, 0.015, 0.007);
   ao(frame, 0, 0.1, w * 2 + 0.16, 0.14, 0.45);
-  return hinge;
+  return { hinge, paw, frame };
 }
-const catFlap = catDoor();
+const { hinge: catFlap, paw: flapPaw, frame: flapFrame } = catDoor();
 // The garden beyond the window, painted on a clear canvas so that the sky
 // shader in sky.js shows through above and between the trees. The canopy
 // sits low enough that the sky fills the upper part of the window.
@@ -237,6 +251,7 @@ const landTex = texture(1024, (g, n) => {
 });
 landTex.premultiplyAlpha = true;
 landTex.wrapS = landTex.wrapT = T.ClampToEdgeWrapping;
+const curtains = [];
 for (let x of [-2.62, 0.62]) {
   let g = new T.PlaneGeometry(0.74, 2.58, 90, 14),
     pos = g.attributes.position;
@@ -251,7 +266,7 @@ for (let x of [-2.62, 0.62]) {
     );
   }
   g.computeVertexNormals();
-  mesh(
+  curtains.push(mesh(
     room,
     g,
     mat(0xfff7e8, { side: T.DoubleSide, transparent: true, opacity: 0.84 }),
@@ -259,7 +274,7 @@ for (let x of [-2.62, 0.62]) {
     1.34,
     -2.52,
     false,
-  );
+  ));
 }
 const rugTex = texture(1024, (g, n) => {
   g.fillStyle = '#eee0c6';
@@ -315,6 +330,7 @@ const jade = cloth(0x66857b),
   sand = cloth(0xffebc2),
   sienna = cloth(0xde7754);
 const sofaPillows = [];
+const upholstery = jade.clone();
 let sofaArm;
 function sofa() {
   let g = group(room, 1.78, 0, -2.022);
@@ -325,11 +341,11 @@ function sofa() {
       ao(g, s * 0.897, k * 0.331, 0.24, 0.24);
     }
   box(g, walnut, 0, 0.199, 0, 2.15, 0.083, 0.873, 0.027);
-  box(g, jade, 0, 0.287, 0, 2.14, 0.137, 0.9, 0.045);
+  box(g, upholstery, 0, 0.287, 0, 2.14, 0.137, 0.9, 0.045);
   for (let s of [-1, 1]) {
-    box(g, jade, s * 0.464, 0.4, 0.064, 0.915, 0.17, 0.728, 0.065);
-    box(g, jade, s * 0.467, 0.627, -0.298, 0.937, 0.695, 0.25, 0.081).rotation.x = -0.137;
-    const arm = box(g, jade, s * 0.996, 0.464, 0, 0.17, 0.443, 0.918, 0.066);
+    box(g, upholstery, s * 0.464, 0.4, 0.064, 0.915, 0.17, 0.728, 0.065);
+    box(g, upholstery, s * 0.467, 0.627, -0.298, 0.937, 0.695, 0.25, 0.081).rotation.x = -0.137;
+    const arm = box(g, upholstery, s * 0.996, 0.464, 0, 0.17, 0.443, 0.918, 0.066);
     if (s < 0) sofaArm = arm;
     let pillow = box(g, s > 0 ? sienna : sand, s * 0.675, 0.656, -0.016, 0.427, 0.438, 0.189, 0.085);
     pillow.rotation.set(-0.34, s * -0.4, s * -0.24);
@@ -370,15 +386,19 @@ function plant(x, z, h, y = 0, base = 0xe4b698) {
 const windowPlant = plant(-1.52, -2.28, 1.22);
 const towerPlant = plant(2.86, 2.13, 1.17, 0, 0xb56545);
 const shelfDepth = 0.62;
+const shelfTimber = wood.clone();
 function shelf(x, z, theta) {
   let g = group(room, x, 0, z);
   g.rotation.y = theta;
   ao(g, 0, 0, 2.78, 1.14, 0.59);
   const topY = 0.866,
     thickness = 0.045;
-  for (let y of [0.13, 0.494, topY]) box(g, wood, 0, y, 0, 1.89, thickness, shelfDepth, 0.008);
-  for (let x of [-0.912, -0.22, 0.37, 0.912])
-    box(g, wood, x, 0.468, 0, 0.041, 0.815, shelfDepth - 0.007, 0.005);
+  box(g, shelfTimber, 0, topY, 0, 1.89, thickness, shelfDepth, 0.008);
+  const books = group(g);
+  books.name = 'books';
+  for (const y of [0.13, 0.494]) box(books, shelfTimber, 0, y, 0, 1.89, thickness, shelfDepth, 0.008);
+  for (const x of [-0.912, -0.22, 0.37, 0.912])
+    box(books, shelfTimber, x, 0.468, 0, 0.041, 0.815, shelfDepth - 0.007, 0.005);
   let bookColors = [0x993b2c, 0x747862, 0x365763, 0xf5e9cb, 0xd4994b, 0x48534b];
   for (let y of [0.153, 0.516])
     for (let x of [-0.86, -0.169, 0.419]) {
@@ -386,8 +406,8 @@ function shelf(x, z, theta) {
       for (let i = 0; i < n; i++) {
         let h = rn(0.185, 0.317),
           c = bookColors[Math.floor(rand() * 6)];
-        box(g, c, x + i * 0.065 + 0.03, y + h / 2, 0.148, 0.059, h, 0.247, 0.003);
-        box(g, 0xdcc397, x + i * 0.065 + 0.03, y + h * 0.79, 0.273, 0.052, 0.009, 0.003);
+        box(books, c, x + i * 0.065 + 0.03, y + h / 2, 0.148, 0.059, h, 0.247, 0.003);
+        box(books, 0xdcc397, x + i * 0.065 + 0.03, y + h * 0.79, 0.273, 0.052, 0.009, 0.003);
       }
     }
   // Two landing strips on a single bookcase, clear of the ornaments.
@@ -421,16 +441,47 @@ function print(x, z, y, w, a) {
     }
   });
   mesh(g, new T.PlaneGeometry(w * 0.796, w * 0.976), mat(0xffffff, { map: t }), 0, 0, 0.027);
+  return g;
 }
-print(1.96, -2.767, 1.64, 0.81, 0);
-print(3.272, 0.15, 1.24, 1.21, -PI / 2);
-print(-1.98, 2.769, 1.27, 0.94, PI);
+const backPrint = print(1.96, -2.767, 1.64, 0.81, 0);
+const sidePrint = print(roomSize.right - 0.028, 0.15, 1.24, 1.21, -PI / 2);
+const frontPrint = print(-1.98, roomSize.front - 0.031, 1.27, 0.94, PI);
+function fitRoom(size) {
+  roomSize = size;
+  const base = roomSizes.standard;
+  for (const o of [backTrim, frontTrim, frontPanel]) {
+    o.position.x = size.x;
+    o.scale.x = size.width / base.width;
+  }
+  backPanel.position.x = (pane.right + size.right) / 2;
+  backPanel.scale.x = (size.right - pane.right) / (base.right - pane.right);
+  frontPanel.position.z = size.front + 0.04;
+  frontTrim.position.z = size.front - 0.02;
+  rightWall.position.x = size.right + 0.04;
+  sideTrim.position.x = size.right - 0.018;
+  for (const o of [sidePanel, sideTrim]) {
+    o.position.z = size.z;
+    o.scale.z = size.depth / base.depth;
+  }
+  const jamb = hallEntry.z + hallEntry.half;
+  for (const o of hallEnd) {
+    o.position.z = (size.front + jamb) / 2;
+    o.scale.z = (size.front - jamb) / (base.front - jamb);
+  }
+  sidePrint.position.x = size.right - 0.028;
+  frontPrint.position.z = size.front - 0.031;
+  const span = size === base ? 3.7 : hypot(size.right, size.front);
+  Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, far: max(16, 9 + span) });
+  sun.shadow.camera.updateProjectionMatrix();
+}
 let bed = group(room, -2.28, 0, 1.62);
 // The low cushion and the raised seam share their profile with bedHeight().
 bed.scale.y = 0.5;
 ao(bed, 0, 0, 1.24, 0.95, 0.54);
-oval(bed, sand, 0, 0.075, 0, 0.421, 0.071, 0.354);
-let border = mesh(bed, new T.TorusGeometry(0.349, 0.084, 24, 80), sienna, 0, 0.124, 0);
+const roundBed = group(bed);
+roundBed.name = 'roundBed';
+oval(roundBed, sand, 0, 0.075, 0, 0.421, 0.071, 0.354);
+let border = mesh(roundBed, new T.TorusGeometry(0.349, 0.084, 24, 80), sienna, 0, 0.124, 0);
 border.rotation.x = PI / 2;
 border.scale.y = 0.84;
 

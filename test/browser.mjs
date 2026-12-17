@@ -27,8 +27,43 @@ try {
   page.setDefaultTimeout(15000);
   await page.goto(new URL('../dist/nekomu.html', import.meta.url).href);
   await page.locator('#loading').waitFor({ state: 'detached' });
-  assert.equal(await page.innerText('#number'), '5匹');
+  const visibleActions = () => page.locator('nav button:visible').evaluateAll((buttons) => buttons.map((b) => b.id));
+  const essentials = ['call', 'pet', 'ball', 'feed', 'sleep', 'more'];
+  assert.deepEqual(await visibleActions(), essentials);
+  assert.ok(await page.isHidden('#extras'));
+  assert.ok(await page.isHidden('#decorate'));
+  assert.ok(await page.isHidden('#catCount'));
   await page.click('#pause');
+  await page.locator('#toggleUI').click({ delay: 650 });
+  const onlyRestore = async () => {
+    assert.equal(await page.locator('button:visible, summary:visible, input:visible, select:visible, a:visible').count(), 1);
+    assert.ok(await page.getByRole('button', { name: '操作を表示' }).isVisible());
+    assert.ok(await page.isHidden('#pin'));
+    assert.ok(await page.isHidden('#track'));
+  };
+  await onlyRestore();
+  await page.keyboard.press('h');
+  assert.deepEqual(await visibleActions(), essentials);
+  assert.equal(await page.innerText('#state'), '一時停止中');
+  await page.click('#more');
+  await page.waitForSelector('#extras');
+  assert.equal((await visibleActions()).length, 18);
+  assert.equal(await page.locator('#rate').count(), 0);
+  assert.ok(await page.isHidden('#catCount'));
+  assert.ok(await page.isHidden('#help'));
+  await page.click('#toggleUI');
+  await page.waitForSelector('#catCount');
+  assert.ok(await page.isVisible('#extras'));
+  assert.ok(await page.isHidden('#demo'));
+  assert.ok(await page.isHidden('.notesLink'));
+  assert.equal(await page.innerText('#number'), '5匹');
+  await page.click('#outside summary');
+  await page.keyboard.press('h');
+  await onlyRestore();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.getAttribute('#outside', 'open'), null);
+  assert.ok(await page.isVisible('#extras'));
+  assert.equal(await page.getAttribute('#more', 'aria-expanded'), 'true');
   assert.equal(await page.innerText('#sexMark'), '♂');
   await page.click('#next');
   assert.equal(await page.innerText('#name'), 'すず');
@@ -37,14 +72,25 @@ try {
   await page.click('#prev');
   await page.click('#help');
   assert.ok(await page.isVisible('#basicGuide'));
+  assert.ok(await page.isVisible('#guide #demo'));
+  assert.ok(await page.isVisible('#guide .notesLink'));
+  assert.match(await page.getAttribute('#guide .notesLink', 'href'), /github\.io\/nekomu\/notes\/$/);
   assert.match(await page.innerText('#buildInfo'), /nekomu v\d+\.\d+\.\d+/);
   assert.equal(await page.getAttribute('#guide a:text-is("GitHub")', 'href'), 'https://github.com/espresso3389/nekomu');
   await page.keyboard.press('ArrowRight');
   assert.ok(await page.isVisible('#playGuide'));
   await page.keyboard.press('Escape');
   assert.ok(await page.isHidden('#guide'));
+  await page.click('#help');
   await page.click('#demo');
+  assert.ok(await page.isHidden('#guide'));
+  assert.ok(await page.locator('#leaveReview:focus').count());
   assert.equal(await page.innerText('#demoRate'), '0.25×');
+  await page.click('#hideReview');
+  await onlyRestore();
+  await page.keyboard.press('Escape');
+  assert.ok(await page.isVisible('#reviewBar'));
+  assert.ok(await page.isVisible('#track'));
 
   async function seek(index, hz = 120) {
     await page.locator('#scrub').evaluate((el, frame) => {
@@ -82,7 +128,15 @@ try {
   await page.click('#passTab');
   await page.click('[data-pass="cross"]');
   assert.equal(await page.innerText('#demoPhase'), 'すれ違い');
+  await seek(65, 60);
+  await page.selectOption('#reviewPartner', '3');
+  await page.selectOption('#reviewCat', '3');
+  assert.equal(await page.inputValue('#reviewPartner'), '0');
+  assert.equal(await page.inputValue('#scrub'), '65');
   await page.click('#soloTab');
+  assert.ok(await page.isHidden('#reviewPartner'));
+  assert.equal(await page.inputValue('#reviewCat'), '3');
+  await page.selectOption('#reviewCat', '0');
   for (const [kind, frame, text] of [
     ['turn', 50, '顔を向ける'],
     ['corner', 60, '前足を運ぶ'],
@@ -147,6 +201,13 @@ try {
   const away = await readLeg(59);
   assert.ok(away[1] - touch[1] > 35);
   assert.ok(Math.abs(away[0] - touch[0]) < 20);
+  await page.selectOption('#reviewCat', '3');
+  assert.equal(await page.innerText('#demoPlay'), '再生');
+  assert.equal(await page.innerText('#demoTime'), '0.98 秒');
+  assert.equal(await page.inputValue('#scrub'), '59');
+  assert.notDeepEqual(await readLeg(59), away);
+  await page.selectOption('#reviewCat', '0');
+  assert.deepEqual(await readLeg(59), away);
   await page.click('[data-pass="gait"]');
   const support = await readLeg(42);
   assert.equal(await page.innerText('#footState'), '接地中');
@@ -169,12 +230,61 @@ try {
   assert.equal(await page.innerText('#state'), '一時停止中');
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator('#amount').press('Home');
+  await page.hover('#minus');
+  await page.mouse.down();
+  await page.waitForSelector('#minus:disabled');
+  await page.mouse.up();
   assert.equal(await page.innerText('#number'), '1匹');
   assert.ok(await page.isDisabled('#spar'));
+  await page.click('#help');
   await page.click('#demo');
   await seek(72);
+  for (const [tab, kind, frame, phase, hz = 60] of [
+    ['restModes', 'stretch', 225, 'あくびをする'],
+    ['dailyModes', 'drink', 115, '舌ですくう'],
+    ['playModes', 'punch', 91, '一歩引く'],
+    ['reactionModes', 'rain', 230, '雨粒に触る'],
+    ['pairModes', 'snuggle', 212, '寄り添って眠る'],
+    ['pairModes', 'spat', 175, 'もう一度ちょっかい'],
+    ['pairModes', 'burst', 60, '試しに一発'],
+    ['pairModes', 'burst', 84, '反応をうかがう'],
+    ['pairModes', 'burst', 120, '続けて二発'],
+    ['pairModes', 'burst', 170, 'もう一度二発'],
+    ['pairModes', 'tiptoe', 94, '前足だけ伸ばす'],
+    ['pairModes', 'spar', 143, '横から払う', 120],
+    ['pairModes', 'spar', 179, '上から叩く', 120],
+    ['pairModes', 'wrestle', 216, '後ろ足で蹴り返す', 120],
+  ]) {
+    const group = page.locator('#reviewTop [aria-controls="' + tab + '"]');
+    await group.click();
+    const button = page.locator('[data-pass="' + kind + '"]');
+    await button.click();
+    await seek(frame, hz);
+    assert.equal(await group.getAttribute('aria-pressed'), 'true');
+    assert.equal(await button.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.innerText('#demoPhase'), phase);
+    assert.ok(await page.locator('#' + tab).evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  }
+  await page.selectOption('#reviewPartner', '97');
+  assert.equal(await page.inputValue('#scrub'), '216');
+  assert.equal(await page.innerText('#demoPhase'), '後ろ足で蹴り返す');
+  await page.keyboard.press('ArrowLeft');
+  await page.waitForFunction(() => document.querySelector('#scrub').value === '215');
+  assert.ok(await page.isHidden('#reviewTarget'));
+  await page.click('[data-pass="tease"]');
+  await seek(65, 60);
+  await page.selectOption('#reviewTarget', 'face');
+  assert.equal(await page.inputValue('#scrub'), '65');
+  for (const kind of ['tease', 'spat', 'burst', 'tiptoe']) {
+    await page.click('[data-pass="' + kind + '"]');
+    assert.ok(await page.isVisible('#reviewTarget'));
+    assert.equal(await page.inputValue('#reviewTarget'), 'face');
+    assert.ok(await page.locator('#pairModes').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  }
+  await page.click('[data-pass="groom"]');
+  assert.ok(await page.isHidden('#reviewTarget'));
   await page.click('#leaveReview');
+  assert.ok(await page.locator('#help:focus').count());
   assert.equal(await page.innerText('#number'), '1匹');
   await page.waitForFunction(() => document.querySelector('#state').textContent === '一時停止中');
   const waitForState = (text) =>
@@ -224,7 +334,7 @@ try {
   await extra('listen');
   await waitForState('寝転んで聞き耳');
   await extra('roll');
-  await waitForState('仰向けでごろごろ');
+  await waitForState('寝転んでごろごろ');
   await extra('tail');
   await waitForState('しっぽをゆらゆら');
   await extra('pot');
@@ -272,10 +382,11 @@ try {
   await page.click('#clockNow');
   assert.match(await page.innerText('#clockText'), /^\d+:\d\d（いま）$/);
   await page.click('#outside summary');
-  await page.locator('#amount').press('End');
+  await page.locator('#plus').evaluate((button) => {
+    for (let i = 0; i < 100; i++) button.click();
+  });
   assert.equal(await page.innerText('#number'), '100匹');
   assert.ok(await page.isDisabled('#plus'));
-  assert.match(await page.getAttribute('.glass.notesLink', 'href'), /github\.io\/nekomu\/notes\/$/);
 
   const notebook = new URL('../dist/site/notes/index.html', import.meta.url);
   await page.goto(notebook.href + '#film-hind');

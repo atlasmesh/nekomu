@@ -16,7 +16,7 @@ export function checkActivity() {
   c.p.set(0, 0, 0);
   friend.p.set(1, 0, 0);
   latest = -10;
-  $('rate').click();
+  const pausedAt = t;
 
   // Compare identical opportunities, independent of food, weather or a
   // particular cat's current needs. Normal consumes no extra random draws.
@@ -39,7 +39,7 @@ export function checkActivity() {
   chooseActivity('quiet');
   const quiet = sample();
   check(low.naps > 0 && quiet.naps > low.naps && quiet.mean > low.mean, 'quieter settings need more and longer naps');
-  check(paused && playback === 0.5 && latest === -10, 'activity must not issue a command or change playback');
+  check(paused && t === pausedAt && latest === -10, 'activity must not issue a command or advance the clock');
 
   // Both the selected cat and another resident can sleep at a natural break.
   act(friend, 'walk');

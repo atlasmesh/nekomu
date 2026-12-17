@@ -24,6 +24,7 @@ function pause(v) {
   status();
 }
 function markGoal(position) {
+  if (uiHidden) return;
   markTime = t;
   mark.visible = true;
   mark.position.copy(position);
@@ -85,6 +86,10 @@ function doAction(id, point) {
       c.queue = command;
       return;
     }
+    if (atShoji(c) && c.p.y > 0) {
+      c.clawSite.afterLanding = command;
+      return;
+    }
     if (tucked(c)) {
       if (id === 'sleep' && c.mode !== 'boxout') {
         c.leaveEarly = false;
@@ -99,10 +104,17 @@ function doAction(id, point) {
       if (point.state === 'repair') return notify('小物が元に戻っています');
       if (point.state === 'falling' || point.state === 'down') return notify('落ち着くまで少し待ってね');
       if (c.place !== point.spot && c.reserved !== point.spot && !available(point.spot))
-        return notify('この本棚は使用中です');
+        return notify(tr('この{0}は使用中です', tr(shelfName())));
     }
+    if (id === 'mat' && ((workArea.owner && workArea.owner !== c) || !clear(workArea.sitPoint, 0.44, c)))
+      return notify('敷物の上はほかの猫が使っています');
     disconnect(c);
     if (id === 'sleep') return c.place ? highNap(c) : startFloorNap(c, { manual: true });
+    if ((id === 'loaf' && c.place?.shelf) || ((id === 'loaf' || id === 'sideSit') && spots.includes(c.place))) {
+      // A request made on landing should still let the cat turn away from the backrest.
+      if (abs(ang(yaw(c.p, c.place.base) - c.dir)) > 0.12) return restAtGoal(c, id);
+      return settleOnFurniture(c, id);
+    }
     if (id === 'claw' && (!c.place || (point === 'cushion' && spots.includes(c.place)))) {
       if (!seekClaws(c, point)) {
         act(c, c.place ? 'perch' : 'wait', 1.2);
@@ -126,7 +138,11 @@ function doAction(id, point) {
       return;
     }
     if (id === 'shelf' && c.place?.shelf) return drop(c);
-    if (id === 'sofa' && c.place === point) return restAtGoal(c);
+    if (id === 'sofa' && c.place === point) {
+      if (c.mode === 'perch') c.restAfterWatch ??= 'auto';
+      else if (!restingOnFurniture(c)) restAtGoal(c);
+      return;
+    }
     if (route && c.place?.route === route) {
       if (!point) return leaveSteps(c, true);
       if (!changeStep(c, point)) notify('下の段にほかの猫がいます');
@@ -137,13 +153,27 @@ function doAction(id, point) {
       if (id !== 'jump' && !(id === 'bed' && c.place === bedSpot)) c.queue = command;
       return;
     }
+    if (id === 'shoji') {
+      if (!seekShoji(c, point.action, point.target)) {
+        act(c, 'wait', 0.8);
+        return notify('今は手の届く障子紙がありません');
+      }
+      if (c === selected) {
+        focusMode(true);
+        const site = c.clawSite;
+        site.follow = true;
+        camAngle = shojiAngle(site);
+        elev = 0.14;
+      }
+      return;
+    }
     if (id === 'sofa') {
       // Recheck the seat in case it was taken during a queued descent.
-      if (!jumpUp(c, point, restAtGoal)) notify('この席は使用中です');
+      if (!jumpUp(c, point)) notify('この席は使用中です');
       return;
     }
     if (id === 'shelf') {
-      if (!jumpUp(c, 'shelf')) return notify('この本棚は使用中です');
+      if (!jumpUp(c, 'shelf')) return notify(tr('この{0}は使用中です', tr(shelfName())));
       watchShelf(c, c.reserved);
     }
     if (route) {
@@ -177,7 +207,11 @@ function doAction(id, point) {
       notify('この箱は使用中です');
     }
     if (id === 'jump' && !jumpUp(c)) notify('高い場所は使用中です');
-    if (id === 'bed' && !visitBed(c)) notify('ベッドは使用中です');
+    if (id === 'bed' && !visitBed(c)) notify(tr('{0}は使用中です', tr(bedName())));
+    if (id === 'mat') {
+      visitMat(c);
+      markGoal(workArea.sitPoint);
+    }
     if (id === 'drinkPuddle') {
       if (!drinkPuddle(c)) notify('こぼれた水はもうありません');
     }
@@ -260,22 +294,31 @@ function status() {
     msg = posture?.kind === 'sleepBack' ? '仰向けでお昼寝' : 'のびのびお昼寝';
   }
   if (c.mode === 'chase' && mouseMode) msg = 'ネズミを追跡中';
+  if (c.mode === 'interfere' && c.interfere?.kind === 'cut') msg = '目の前に座り込んでいます';
   if (c.mode === 'wand' && c.nuzzle > 0.7) msg = '頬をすりすり';
   if (c.mode === 'flick' && c.feather?.stroke?.hit) msg = '羽根に猫パンチ！';
-  if (c.mode === 'climb' && c.reserved?.shelf) msg = '本棚に向かっています';
+  if (c.mode === 'climb' && c.reserved?.shelf) msg = tr('{0}に向かっています', tr(shelfName()));
   if (c.mode === 'clawWalk' || c.mode === 'clawTurn') msg = tr('{0}で爪とぎの準備', tr(c.clawSite.title));
   if (c.mode === 'claw') {
     const site = c.clawSite;
     msg = c.clawRip && site.torn ? tr('あっ、') + tr(site.title) + tr('が破れた！') : tr('{0}で爪とぎ中', tr(site.title));
   }
+  if (atShoji(c)) {
+    const site = c.clawSite;
+    msg = c.mode === 'clawWalk' ? '障子を狙っています' :
+      site.action === 'punch' ? '次々に穴を開けています' :
+      site.torn ? 'あっ、障子が破れた！' : site.action === 'jump' ? '障子に跳びつきます' : '障子によじ登っています';
+  }
   if (c.mode === 'climb' && c.reserved?.route)
     msg = c.reserved.route === wallSteps ? '壁の階段へ向かっています' : '猫タワーへ向かっています';
-  if (c.mode === 'perch' && c.place?.shelf) msg = '本棚の上でひと休み';
+  if (c.mode === 'perch' && c.place?.shelf) msg = tr('{0}の上でひと休み', tr(shelfName()));
   if (c.mode === 'perch' && spots.includes(c.place)) msg = 'ソファでひと休み';
+  if (c.place && c.mode === 'loaf') msg = c.place.shelf ? tr('{0}の上で香箱座り', tr(shelfName())) : 'ソファで香箱座り';
+  if (c.place && c.mode === 'sideSit') msg = 'ソファでのんびり';
   if (c.mode === 'perch' && c.place?.route)
     msg = tr('{0}の{1}段目でひと休み', tr(c.place.route === wallSteps ? '壁の階段' : '猫タワー'), c.place.level + 1);
   if (c.mode === 'highNap' && !c.place.route)
-    msg = c.place === bedSpot ? 'ベッドでお昼寝' : c.place.shelf ? '本棚の上でお昼寝' : 'ソファでお昼寝';
+    msg = c.place === bedSpot ? tr('{0}でお昼寝', tr(bedName())) : c.place.shelf ? tr('{0}の上でお昼寝', tr(shelfName())) : 'ソファでお昼寝';
   if (c.mode === 'climbStep' && c.place === c.place.route.at(-1)) msg = '寝る向きを決めています';
   if (c.mode === 'descendStep' && !c.place.level) msg = '床を見下ろしています';
   if (c.mode === 'knock') {
@@ -314,9 +357,21 @@ function status() {
   } else if (c.mode === 'reachBed') {
     if (reachAge(c) > 0.73) msg = 'おっと、猫パンチ！';
   } else if (c.partner && guardsRest(c)) {
-    if (c.partner.mode === 'tease') msg = '寝たまま前足でお断り';
+    if (c.partner.mode === 'tease') {
+      const reply = teaseFrame(c.partner, t - c.partner.since);
+      if (reply.angry) msg = '怒って叩き返す';
+      else if (reply.swat > 0.1) msg = '寝たまま前足でお断り';
+    }
   } else if (c.partner && c.social === 'tease') {
-    msg = tr(c.mode === 'meet' ? '{0}のそばへ' : '{0}にちょっかい', displayName(c.partner));
+    if (c.visitPlan?.style === 'burst') {
+      const age = t - c.since;
+      msg = teaseFrame(c, age).angry ? '反撃をかわす' : flurryPhase(c.visitPlan, age);
+    } else if (c.visitPlan?.style === 'tiptoe') msg = '逃げ腰でそっとつつく';
+    else msg = tr(c.mode === 'meet' ? '{0}のそばへ' : '{0}にちょっかい', displayName(c.partner));
+  } else if (c.pursuit?.outcome) {
+    msg = c.mode === 'flee' ? '怒られて逃げています' : tr('{0}を追い払っています', displayName(c.partner));
+  } else if (c.groomPlan?.returning) {
+    msg = c.lead ? 'お返しの毛づくろい' : 'お返しに舐めてもらっています';
   } else if (c.partner)
     msg = tr('{0}と{1}', displayName(c.partner), tr({
         meet: '合流中',
@@ -326,7 +381,8 @@ function status() {
         groom: '毛づくろい',
         groomed: '毛づくろい',
       }[c.mode] || '遊んでいます'));
-  if (c.mode === 'spar') msg = t - c.since < 1.08 ? '威嚇中…' : '猫パンチの応酬';
+  if (c.mode === 'spar') msg = t - c.since < (c.sparPlan?.beats ?? sparBeats)[0].at - 0.12 ? '威嚇中…' : '猫パンチの応酬';
+  if (c.wrestle) msg = t - c.wrestle.start < c.wrestle.lastKick + 0.52 ? tr('{0}と取っ組み合い！', displayName(c.partner)) : 'にらみ合っています';
   if (c.foodFight && c.partner) msg = tr('{0}とおやつを取り合い！', displayName(c.partner));
   if (c.mode === 'plushSearch')
     msg = c.plush.found ? 'お気に入りを探し中' : tr('{0}を見つけた！', tr(plushNames[c.plush.kind]));
@@ -362,7 +418,7 @@ function status() {
     if (favorite) b.setAttribute('aria-label', tr(plushNames[b.dataset.plush]) + tr('（お気に入り）'));
     else b.removeAttribute('aria-label');
   }
-  for (let b of document.querySelectorAll('nav button')) {
+  for (let b of actionButtons) {
     b.classList.toggle(
       'on',
       b.dataset.mode.split(' ').includes(c.mode) || (c.mode === 'meet' && b.id === c.social),
@@ -392,7 +448,20 @@ function view(dt) {
     let step = Math.abs(sin(a * 2));
     dist = wideZoom * max(4.64 + 4.69 * sin(rise) + 1.34 * step, (9.27 + 1.65 * step) / aspect);
     if (portrait) dist = max(dist, (11.35 / aspect) * wideZoom);
-    focus.set(0, 0.036, 0.04);
+    if (roomSize !== roomSizes.standard) {
+      // Include the near corners in perspective, even when looking diagonally
+      // across the long side. Zoom still lets the user move in for a closer look.
+      dist *= roomSize.travelScale;
+      const cot = 1 / Math.tan(camera.fov * PI / 360);
+      for (const x of [-roomSize.width / 2, roomSize.width / 2])
+        for (const z of [-roomSize.depth / 2, roomSize.depth / 2]) {
+          const near = x * sin(a) + z * cos(a);
+          const across = x * cos(a) - z * sin(a);
+          const fit = near * cos(rise) + cot * max(abs(across) / aspect, abs(near * sin(rise)));
+          dist = max(dist, wideZoom * (fit + 0.32));
+        }
+    }
+    focus.set(roomSize.x, 0.036, roomSize.z + 0.04);
   } else {
     focus
       .set(0, 0.188 - 0.081 * c.curl - 0.034 * c.bend + 0.018 * c.sit, 0.045)
@@ -489,9 +558,16 @@ function view(dt) {
       // Leave both subjects in the strip between the controls, even on a
       // landscape phone where the bars take up over half the screen.
       const top = document.querySelector('.bar').getBoundingClientRect().bottom;
-      const bottom = $('extras').getBoundingClientRect().top;
+      const bottom = $('extras').getBoundingClientRect().top ||
+        document.querySelector('nav').getBoundingClientRect().top || innerHeight;
       const roomHeight = max(0.34, (bottom - top) / innerHeight);
-      if (c.mode !== 'windowWatch') {
+      if (atShoji(c)) {
+        const target = c.clawSite.center;
+        focus.lerp(target, 0.36);
+        focus.y = target.y * 0.51 + 0.06;
+        dist = max(dist, (target.y + 0.37) * 1.62 / roomHeight);
+        rise = elev;
+      } else if (c.mode !== 'windowWatch') {
         const high = c.clawSite.center.y - p.y > 0.3;
         focus.lerp(c.clawSite.center, 0.23);
         dist = max(dist, (high ? 1.01 : 0.87) * c.size / roomHeight);
@@ -511,13 +587,14 @@ function view(dt) {
       rise = max(rise, 0.6 + 0.47 * c.curl);
       dist = max(dist, 1.07);
     }
+    const stairs = [hallX - 0.04, stepBlock.right, -1.37, 0.81, route === wallSteps ? 0 : 1.63];
     let obstacles = cameraFurniture ? [
-      [-3.34, -2.66, -1.37, 0.81, route === wallSteps ? 0 : 1.63],
+      stairs,
       ...cameraFurniture.map(([l, r, b, h, y, id]) => [l, r, b, h,
         id === 'tower' && route === platforms ? 0 : id === 'shelf' && c.place?.shelf ? 0.89 :
         id === 'sofa' && (c.place || c.flight?.style === 'up') ? 0.58 : y]),
     ] : [
-      [-3.34, -2.66, -1.37, 0.81, route === wallSteps ? 0 : 1.63],
+      stairs,
       [0.64, 2.92, -2.56, -1.55, c.place || c.flight?.style === 'up' ? 0.58 : 1.02],
       [-0.6, 1.4, 2.16, 2.8, c.place?.shelf ? 0.89 : 1.31],
       [-2, -1.08, -2.62, -1.82, 1.14],
@@ -529,8 +606,9 @@ function view(dt) {
         Z = focus.z + d * cos(a);
       // For a distant view through the rear wall the cutaway below
       // already removes that wall. Tilting up would hide the window.
-      if (c.mode === 'windowWatch' && Z > 2.7 && dist > 2.33) break;
-      if (abs(X) > 3.19 || abs(Z) > 2.7) {
+      if (c.mode === 'windowWatch' && Z > roomSize.front - 0.1 && dist > 2.33) break;
+      if (X < roomSize.left + 0.11 || X > roomSize.right - 0.11 ||
+          Z < roomSize.back + 0.1 || Z > roomSize.front - 0.1) {
         rise = max(rise, Math.acos(cl((d - 0.09) / dist)));
         break;
       }
@@ -556,16 +634,22 @@ function view(dt) {
   const bySteps = !overview && (c.place?.route === wallSteps || c.flight?.route === wallSteps);
   for (let o of room.children) {
     if (o.userData.skip) continue;
-    let x = o.position.x,
-      z = o.position.z;
+    if (o.userData.inactive) {
+      o.visible = false;
+      continue;
+    }
+    // The short wall past the hall door belongs to the left wall. Its
+    // centre can be close to the front edge, unlike the long beams above.
+    const x = o.position.x,
+      z = hallEnd.includes(o) ? roomSize.z : o.position.z;
     let near =
-      (z > 2.19 && camera.position.z > 2.16) ||
-      (z < -2.47 && camera.position.z < -2.45) ||
-      (x > 3.2 && camera.position.x > 3.17) ||
-      (x < -2.72 && camera.position.x < (bySteps ? -3.2 : -2.7));
+      (z > roomSize.front - 0.61 && camera.position.z > roomSize.front - 0.64) ||
+      (z < roomSize.back + 0.33 && camera.position.z < roomSize.back + 0.35) ||
+      (x > roomSize.right - 0.1 && camera.position.x > roomSize.right - 0.13) ||
+      (x < roomSize.left + 0.58 && camera.position.x < roomSize.left + (bySteps ? 0.1 : 0.6));
     o.visible = !(near && camDist > 2.33);
   }
-  // The wall cutaway is based on the original room edges. A relocated bed
+  // The wall cutaway is based on the room edges. A relocated bed
   // or sofa near the camera must still be visible and tappable in overview.
   if (cameraFurniture && overview) for (const f of roomPieces) f.group.visible = true;
   if (wallSteps.some((step) => !available(step))) wallShelves.visible = true;
@@ -580,7 +664,7 @@ function view(dt) {
     const wantHair = fine && (a === c || d < 1.29);
     a.hair.visible = wantHair && (a === c || hairBudget-- > 0);
     let h =
-      a.flight?.ready && !a.flight.step
+      atShoji(a) ? a.p.y / a.size : a.flight?.ready && !a.flight.step
         ? (a.p.y - (a.mode === 'land' ? a.flight.to.y : a.flight.from.y)) / a.size
         : 0;
     a.shadow.position.y = 0.004 - h;
@@ -588,11 +672,11 @@ function view(dt) {
     const bridge = a.flight?.bridge && a.flight.ready;
     a.shadow.visible = !bridge && (!a.flight || a.mode !== 'air' || a.flight.style === 'pounce');
     for (const [l, paw] of a.paws.entries()) {
-      paw.visible = !a.flight || a.mode !== 'air';
+      paw.visible = (!a.flight || a.mode !== 'air') && !(atShoji(a) && a.p.y > 0.01);
       if (!bridge) paw.position.y = 0.004 - h + (a.ground?.[l].floor ?? 0);
     }
   }
-  markers.visible = overview;
+  markers.visible = overview && !uiHidden;
   markers.position.copy(p);
   markers.scale.setScalar(c.size);
   let anchor = c.head
@@ -625,7 +709,8 @@ $('sound').onclick = () => {
   setSound(!soundOn);
   if (soundOn && selected && !paused && !review) speak(selected, 'trill', true);
 };
-for (let b of document.querySelectorAll('nav button')) b.onclick = () => doAction(b.id);
+const actionButtons = document.querySelectorAll('nav [data-mode]');
+for (let b of actionButtons) b.onclick = () => doAction(b.id);
 function watchShelf(c, spot) {
   if (c !== selected) return;
   focusMode(true);
@@ -635,9 +720,104 @@ function watchShelf(c, spot) {
 function closeExtras() {
   for (const menu of document.querySelectorAll('#extras details[open]')) menu.open = false;
 }
+// Keep native keyboard clicks, but suppress the pointer click following a hold.
+function bindPress(button, tap, hold, interval = 0) {
+  let timer, held = false;
+  const stop = () => clearTimeout(timer);
+  function fire() {
+    if (button.disabled || !button.getClientRects().length || document.hidden || document.querySelector('dialog[open]')) return;
+    held = true;
+    hold();
+    if (interval && !button.disabled) timer = setTimeout(fire, interval);
+  }
+  button.onpointerdown = (e) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    stop();
+    held = false;
+    timer = setTimeout(fire, 500);
+  };
+  button.onpointerup = button.onpointercancel = button.onpointerleave = button.onlostpointercapture = stop;
+  addEventListener('blur', stop);
+  button.oncontextmenu = (e) => e.preventDefault();
+  button.onclick = (e) => {
+    if (!held || !e.detail) tap();
+  };
+}
+
+// Store the two rows independently. H temporarily hides both without changing either preference.
+let uiHidden = false;
+function updateTopButton() {
+  const expanded = !uiHidden && !document.body.classList.contains('compact-top');
+  const label = uiHidden ? '操作を表示' : expanded ? '上の操作をたたむ' : '上の操作を開く';
+  const button = $('toggleUI');
+  button.setAttribute('aria-expanded', String(expanded));
+  button.setAttribute('aria-label', tr(label));
+  button.title = tr(label) + tr(uiHidden ? '（H）' : '（長押しで全操作を隠す）');
+}
+function setToolbar(row, expanded) {
+  document.body.classList.toggle('compact-' + row, !expanded);
+  if (row === 'top') {
+    updateTopButton();
+  } else {
+    $('more').setAttribute('aria-expanded', String(expanded));
+    $('more').querySelector('span').textContent = tr(expanded ? 'たたむ' : 'もっと');
+    $('more').title = tr(expanded ? '遊びとしぐさをたたむ' : '遊びとしぐさをもっと表示');
+  }
+}
+let toolbarTransition;
+function toggleToolbar(row) {
+  if (row === 'bottom') closeExtras();
+  function change() {
+    const expanded = document.body.classList.contains('compact-' + row);
+    setToolbar(row, expanded);
+    still = 0;
+    try {
+      localStorage.setItem('nekomu.controls.' + row, expanded ? 'expanded' : 'compact');
+    } catch {
+      // Keep the selection for this session.
+    }
+  }
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.body.dataset.changing = row;
+    const transition = document.startViewTransition(change);
+    toolbarTransition = transition;
+    // A second tap can supersede the previous animation before its first frame.
+    transition.ready.catch((error) => {
+      if (error.name !== 'AbortError') throw error;
+    });
+    transition.finished.then(() => {
+      if (toolbarTransition !== transition) return;
+      delete document.body.dataset.changing;
+      toolbarTransition = null;
+    });
+  } else change();
+}
+try {
+  const previous = localStorage.getItem('nekomu.controls');
+  for (const row of ['top', 'bottom']) {
+    setToolbar(row, (localStorage.getItem('nekomu.controls.' + row) ?? previous) === 'expanded');
+  }
+} catch {
+  // Both rows start compact when file storage is unavailable.
+}
+function toggleUI() {
+  closeExtras();
+  uiHidden = !uiHidden;
+  document.body.classList.toggle('ui-hidden', uiHidden);
+  updateTopButton();
+  if (uiHidden) {
+    $('toast').hidden = true;
+    mark.visible = false;
+  }
+  if (review) (uiHidden ? $('toggleUI') : $('hideReview')).focus({ preventScroll: true });
+  still = 0;
+}
+bindPress($('toggleUI'), () => uiHidden ? toggleUI() : toggleToolbar('top'), toggleUI);
+$('more').onclick = () => toggleToolbar('bottom');
+$('hideReview').onclick = toggleUI;
 const plushButtons = document.querySelectorAll('[data-plush]');
 document.addEventListener('pointerdown', (e) => {
-  if (!e.target.closest('#extras')) closeExtras();
+  if (!e.target.closest('#extras, #toggleUI')) closeExtras();
 });
 $('extras').addEventListener('click', (e) => {
   const button = e.target.closest('button');
@@ -655,7 +835,8 @@ $('extras').addEventListener('click', (e) => {
     for (const c of cats) if (c.reserved?.shelf) c.onPerch = null;
     still = 0;
     notify('棚の小物を元に戻しました');
-  } else if (button.dataset.claw) doAction('claw', button.dataset.claw);
+  } else if (button.dataset.shoji) doAction('shoji', { action: button.dataset.shoji });
+  else if (button.dataset.claw) doAction('claw', button.dataset.claw);
   else if (button.dataset.plush) doAction('plush', button.dataset.plush);
   else if (button.dataset.prop)
     doAction(
@@ -709,9 +890,12 @@ guide.onclick = (e) => {
 $('home').onclick = () => focusMode(!overview);
 $('all').onclick = () => focusMode(false);
 $('one').onclick = () => focusMode(true);
-$('amount').oninput = (e) => count(+e.target.value);
-$('minus').onclick = () => count(requested - 1);
-$('plus').onclick = () => count(requested + 1);
+for (const [id, step] of [['minus', -1], ['plus', 1]]) {
+  bindPress($(id), () => count(requested + step), () => {
+    count(requested + step, false);
+    scheduleHouseholdSave();
+  }, 90);
+}
 function cycleCat(step) {
   const present = cats.filter(isResident);
   select(present[(present.indexOf(selected) + step + present.length) % present.length]);
@@ -728,11 +912,19 @@ $('full').onclick = async () => {
 };
 if (!document.fullscreenEnabled) $('full').hidden = true;
 addEventListener('keydown', (e) => {
-  if (layoutEditor.open || settingsDialog.open) return;
+  if (layoutEditor.open || guide.open || household.open || settingsDialog.open) return;
+  if ((e.code === 'KeyH' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) ||
+      (e.code === 'Escape' && uiHidden)) {
+    e.preventDefault();
+    if (!e.repeat) toggleUI();
+    return;
+  }
   if (e.code === 'Escape') closeExtras();
   if (review) {
     if (e.code === 'Escape') endReview();
-    else if (e.code === 'Space' && !e.repeat && e.target.type !== 'checkbox') {
+    else if (e.target.tagName === 'SELECT') return;
+    else if (e.code === 'Space' && !e.repeat && e.target.type !== 'checkbox' &&
+        e.target !== $('toggleUI') && e.target !== $('hideReview')) {
       e.preventDefault();
       $('demoPlay').click();
     } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
@@ -741,7 +933,7 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (guide.open || household.open || (e.target.type === 'range' && e.code.startsWith('Arrow'))) return;
+  if (e.target.type === 'range' && e.code.startsWith('Arrow')) return;
   if (e.code === 'Space' && e.target.tagName !== 'BUTTON') {
     e.preventDefault();
     if (!e.repeat) pause(!paused);
@@ -852,9 +1044,14 @@ canvas.onpointerup = (e) => {
   );
   // Once the furniture moves, the bookcase or a carton may be in front
   // of a step or sofa seat. Resolve the nearest surface in a single pass.
-  const surfaces = [sofaGroup, tower, wallShelves, bookcaseGroup, bed, ...dens.map((d) => d.g)];
+  const surfaces = [sofaGroup, tower, wallShelves, bookcaseGroup, bed, workArea.g, ...dens.map((d) => d.g)];
   const furniture = ray.intersectObjects(surfaces.filter((o) => o.visible), true)
-    .find((h) => h.object.castShadow && h.object.visible);
+    .find(({ object }) => {
+      if (!object.castShadow) return false;
+      // Raycaster also hits meshes beneath a hidden furniture variant.
+      for (let node = object; node; node = node.parent) if (!node.visible) return false;
+      return true;
+    });
   let hit = null,
     best = 1e6;
   for (let c of cats) {
@@ -894,6 +1091,7 @@ canvas.onpointerup = (e) => {
     if (part === sofaGroup) return doAction('sofa', sofaGroup.worldToLocal(furniture.point).x < 0 ? spots[0] : spots[1]);
     if (part === bookcaseGroup) return doAction('shelf');
     if (part === bed) return doAction('bed');
+    if (part === workArea.g) return doAction('mat');
     const d = dens.find((box) => box.g === part);
     if (d) {
       if (d.owner && isResident(d.owner)) select(d.owner);
@@ -902,14 +1100,10 @@ canvas.onpointerup = (e) => {
     }
     return doAction(part === tower ? 'tower' : 'wallSteps');
   }
+  if (roomFinish === 'tatami' && tapShoji(ray)) return;
   if (ray.ray.distanceToPoint(ball.position) < 0.069) return doAction(mouseMode ? 'mouse' : 'ball');
   let h = ray.intersectObject(floor)[0];
   if (h) doAction('walk', h.point);
-};
-let playback = 1;
-$('rate').onclick = () => {
-  playback = playback === 1 ? 0.5 : playback === 0.5 ? 0.25 : 1;
-  $('rate').textContent = playback + '×';
 };
 // Tapetum lucidum eyeshine: catches light when the room is dark, the cat's
 // eyes are open, and its gaze aligns closely with the viewer's camera.
@@ -955,11 +1149,11 @@ function loop(ms) {
     return;
   }
   const running = !paused && !guide.open && !household.open && !settingsDialog.open;
-  skyTick(running ? dt * playback : 0);
+  skyTick(running ? dt : 0);
   if (running) {
     still = 0;
-    for (let n = max(1, Math.ceil(dt / 0.017)), i = 0; i < n; i++) update((dt * playback) / n);
-    for (let c of cats) pose(c, dt * playback);
+    for (let n = max(1, Math.ceil(dt / 0.017)), i = 0; i < n; i++) update(dt / n);
+    for (let c of cats) pose(c, dt);
     posePlush();
   }
   if (still < 1.62) {

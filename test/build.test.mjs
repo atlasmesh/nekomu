@@ -22,7 +22,8 @@ test('the room and replay controls have unique IDs', () => {
   const ids = [...markup.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
   const unique = new Set(ids);
   assert.equal(unique.size, ids.length);
-  for (const id of ['world', 'amount', 'demo', 'scrub', 'demoPhase', 'leaveReview']) {
+  assert.ok(!unique.has('amount'));
+  for (const id of ['world', 'minus', 'number', 'plus', 'demo', 'scrub', 'demoPhase', 'leaveReview']) {
     assert.ok(unique.has(id), id);
   }
 });
@@ -30,6 +31,8 @@ test('the room and replay controls have unique IDs', () => {
 test('the guide identifies the build and links to the repository', () => {
   const { version } = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
   const guide = html.match(/<dialog id="guide"[\s\S]*?<\/dialog>/)[0];
+  assert.ok(guide.includes('id="demo"'));
+  assert.ok(guide.includes('href="./notes/"'));
   assert.ok(guide.includes('nekomu v' + version));
   assert.ok(guide.includes('href="https://github.com/espresso3389/nekomu"'));
   assert.doesNotMatch(guide, /<!--VERSION-->|<!--REVISION-->/);

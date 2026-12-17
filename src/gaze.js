@@ -35,9 +35,9 @@ function startStare(c) {
   const a = c.dir + rn(-1.05, 1.05);
   const d = rn(1.6, 3.3);
   g.starePoint = V(
-    cl(c.p.x + sin(a) * d, -2.6, 2.6),
+    cl(c.p.x + sin(a) * d, roomSize.left + 0.7, roomSize.right - 0.7),
     rn(1.45, 2.35),
-    cl(c.p.z + cos(a) * d, -2.4, 2.3),
+    cl(c.p.z + cos(a) * d, roomSize.back + 0.4, roomSize.front - 0.5),
   );
   g.boredom = 0;
   g.lockUntil = 0;
@@ -87,6 +87,8 @@ function findCrossingTarget(c, g) {
     consider('cat:' + o.id, V(o.p.x, o.p.y + 0.22 * o.size, o.p.z), vx, vz, spd, jumping ? 1.15 : 0);
   }
 
+  // A toy in the paused room must not draw a demonstration cat's eyes.
+  if (inReplay(c)) return best;
   if (mouseMode && (t < scamper || ballSkyDrop || ball.position.y > 0.08)) {
     const vx = ballSkyDrop ? vel.x : sin(mouseDir) * 1.45;
     const vz = ballSkyDrop ? vel.z : cos(mouseDir) * 1.45;

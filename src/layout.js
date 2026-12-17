@@ -1,7 +1,7 @@
 // A room save contains only furniture IDs, centres in metres and clockwise
 // quarter turns from the original arrangement. Never transform an already
 // transformed anchor: repeated edits must not drift the paws off a surface.
-const layoutKey = 'nekomu.layout.v1';
+const legacyLayoutKey = 'nekomu.layout.v1', layoutKey = 'nekomu.layout.v2';
 const roomPieces = [];
 const initialLayout = {};
 const roomUp = V(0, 1, 0);
@@ -28,7 +28,19 @@ furnishing('work', tr('パソコンと本'), workArea.g, 0.36, 0.30, 0, [workAre
 furnishing('fern', tr('白い鉢植え'), windowPlant, 0.20, 0.20, 0.22);
 furnishing('tree', tr('赤い鉢植え'), towerPlant, 0.19, 0.19, 0.22);
 furnishing('rug', tr('ラグ'), rug, 1.17, 1.17, 0, scentPoints(5));
-let homeLayout = initialLayout, lastLayout = null, layoutReadError = '';
+// Leave an open lane behind the sofa and a long run across the front of
+// the rug. Offsets for seats and approaches still come from the same rig.
+const defaultLayouts = {
+  standard: initialLayout,
+  wide: {
+    ...initialLayout,
+    sofa: [2.65, -1.03, 0], rug: [1.95, 0.85, 0], tower: [5.86, -0.46, 0],
+    shelf: [1.05, 4.86, 0], bed: [-2.08, 3.35, 0], tray: [-0.99, 4.77, 0],
+    box1: [5.78, -2.23, 0], box2: [3.48, 4.65, 0], tree: [5.77, 4.33, 0],
+  },
+};
+let homeLayouts = { ...defaultLayouts }, homeLayout = initialLayout;
+let lastLayout = null, legacyLayout = null, layoutReadError = '';
 let cameraFurniture = null;
 
 function furnitureRect(piece, data, margin = 0) {
@@ -37,21 +49,16 @@ function furnitureRect(piece, data, margin = 0) {
   const dz = (turn % 2 ? piece.w : piece.d) + margin;
   return { left: x - dx, right: x + dx, back: z - dz, front: z + dz };
 }
-const fixedSpace = [
-  { name: tr('猫ドア'), left: -3.3, right: -2.12, back: -2.23, front: -1.32 },
-  { name: tr('玄関'), left: -3.3, right: -2.72, back: 0.81, front: 1.77 },
-  { name: tr('壁の階段'), left: -3.3, right: -2.91, back: -1.19, front: 0.54 },
-];
 const overlapRect = (a, b) => a.left < b.right && a.right > b.left && a.back < b.front && a.front > b.back;
 
 // Sweep along x. Each strip contains the free intervals left over after
 // subtracting all padded footprints. Only keep the part reachable from
 // the cat flap. A portal between neighbours is also a safe turning point.
-function layoutFloor(blocks) {
-  const edges = new Set([-2.985, 2.94]);
+function layoutFloor(blocks, bounds) {
+  const edges = new Set([bounds.left, bounds.right]);
   for (const b of blocks) {
-    edges.add(cl(b.left, -2.985, 2.94));
-    edges.add(cl(b.right, -2.985, 2.94));
+    edges.add(cl(b.left, bounds.left, bounds.right));
+    edges.add(cl(b.right, bounds.left, bounds.right));
   }
   blocks.sort((a, b) => a.back - b.back);
   const cuts = [...edges].sort((a, b) => a - b);
@@ -59,7 +66,7 @@ function layoutFloor(blocks) {
   let previous = [];
   for (let i = 1; i < cuts.length; i++) {
     const left = cuts[i - 1], right = cuts[i], strip = [];
-    let back = -2.38;
+    let back = bounds.back;
     function openTo(front) {
       if (front <= back) return;
       const same = previous.find((a) => a.back === back && a.front === front);
@@ -82,10 +89,10 @@ function layoutFloor(blocks) {
     }
     for (const b of blocks) {
       if (b.left >= right || b.right <= left) continue;
-      openTo(min(2.43, b.back));
+      openTo(min(bounds.front, b.back));
       back = max(back, b.front);
     }
-    openTo(2.43);
+    openTo(bounds.front);
     previous = strip;
   }
   const start = cells.find((a) => insidePatch(landing, a));
@@ -95,25 +102,26 @@ function layoutFloor(blocks) {
   const turns = gates.filter(([a]) => connected.has(a)).map(([a, z]) => V(a.left, 0, z));
   return { areas, turns };
 }
-function inspectLayout(data) {
+function inspectLayout(data, size = roomSize, pieceName = (id, name) => name) {
   const invalid = (error, id) => ({ error, id });
-  const occupied = fixedSpace.slice(), obstacles = [
-    { left: -3.3, right: -2.66, back: -0.07, front: 0.77, id: 'wall' },
-  ];
+  const occupied = fixedSpace.slice(), obstacles = [stepBlock];
+  const defaults = defaultLayouts[size.id], { walk } = size;
   const anchors = new Map();
   let stock = true;
   for (const piece of roomPieces) {
-    const { id, name, group, padding } = piece, item = data?.[id];
+    const { id, group, padding } = piece, item = data?.[id];
+    const name = pieceName(id, piece.name);
     if (!Array.isArray(item) || item.length !== 3 || !item.every(Number.isFinite) ||
         !Number.isInteger(item[2]) || item[2] < 0 || item[2] > 3 || (id === 'rug' && item[2]))
       return invalid(tr('配置データを読み込めません。'), id);
-    if (item.some((v, i) => v !== initialLayout[id][i])) stock = false;
+    if (item.some((v, i) => v !== defaults[id][i])) stock = false;
     const rect = furnitureRect(piece, item);
-    if (rect.left < -3.29 || rect.right > 3.29 || rect.back < -2.79 || rect.front > 2.79)
+    if (rect.left < size.left + 0.01 || rect.right > size.right - 0.01 ||
+        rect.back < size.back + 0.01 || rect.front > size.front - 0.01)
       return invalid(name + tr('を部屋の中に置いてください。'), id);
     if (id !== 'rug') {
       const hit = occupied.find((other) => overlapRect(rect, other));
-      if (hit) return invalid(hit.name + tr('と') + name + tr('が重なっています。'), id);
+      if (hit) return invalid(tr(hit.name) + tr('と') + name + tr('が重なっています。'), id);
       occupied.push({ ...rect, name });
     }
     if (padding) obstacles.push({ ...furnitureRect(piece, item, padding), id });
@@ -122,8 +130,8 @@ function inspectLayout(data) {
       anchors.set(pt, offset.clone().applyAxisAngle(roomUp, -turn * PI / 2).add(V(x, group.position.y, z)));
     }
   }
-  if (stock) return { ...originalFloor, anchors, stock };
-  const { areas, turns } = layoutFloor(obstacles);
+  if (stock && size === roomSizes.standard) return { ...originalFloor, anchors, stock, size };
+  const { areas, turns } = layoutFloor(obstacles, walk);
   const reachable = (p) => areas.some((a) => insidePatch(p, a));
   const clearPath = (from, to, id) => {
     if (!reachable(from)) return false;
@@ -133,16 +141,16 @@ function inspectLayout(data) {
   if (wallSteps.some((s) => !clearPath(s.base, s.top, 'wall')))
     return invalid(tr('壁の階段の前に、猫が跳べる空間を空けてください。'));
   for (const [name, points] of [
-    [tr('猫ドア'), queueSpots],
-    [tr('窓辺'), [V(-0.95, 0, -2.38), V(-0.95, 0, -1.27)]],
-    [tr('壁の爪とぎ'), [V(2.94, 0, 1.35)]], [tr('パソコン'), [anchors.get(workArea.sitPoint)]],
+    ['猫ドア', queueSpots],
+    ['窓辺', [V(windowStand.x, 0, walk.back), windowStand]],
+    ['壁の爪とぎ', [V(walk.right, 0, wallClawZ)]], ['敷物', [anchors.get(workArea.sitPoint)]],
   ]) {
-    if (points.some((p) => !reachable(p))) return invalid(name + tr('への通り道を空けてください。'));
+    if (points.some((p) => !reachable(p))) return invalid(tr(name) + tr('への通り道を空けてください。'));
   }
   for (const [id, places] of [['sofa', spots], ['shelf', shelfSpots], ['tower', platforms]]) {
     if (places.some((s) => !clearPath(anchors.get(s.base), anchors.get(s.top), id))) {
       const piece = roomPieces.find((f) => f.id === id);
-      return invalid(piece.name + tr('の前に、猫が跳べる空間を空けてください。'), id);
+      return invalid(pieceName(id, piece.name) + tr('の前に、猫が跳べる空間を空けてください。'), id);
     }
   }
   for (const [i, box] of [...dens, litterBox].entries()) {
@@ -154,14 +162,14 @@ function inspectLayout(data) {
   if (!clearPath(base, center, 'bed')) {
     base = Array.from({ length: 8 }, (_, i) => ahead(center, i * PI / 4, 0.89))
       .find((q) => clearPath(q, center, 'bed'));
-    if (!base) return invalid(tr('猫ベッドの周りに通り道を空けてください。'), 'bed');
+    if (!base) return invalid(tr('{0}の周りに通り道を空けてください。', pieceName('bed', tr('猫ベッド'))), 'bed');
     base.y = 0;
     anchors.set(bedSpot.base, base);
   }
-  areas.push({ left: -1.015, right: -0.885, back: -2.55, front: -2.38, reach: 'glass' },
-    { left: 2.94, right: 3.04, back: 1.29, front: 1.41, reach: 'wall' });
-  turns.push(V(-0.95, 0, -2.36), V(2.92, 0, 1.35));
-  return { areas, turns, anchors, stock, obstacles };
+  areas.push({ left: windowStand.x - 0.065, right: windowStand.x + 0.065, back: pane.z + 0.29, front: walk.back, reach: 'glass' },
+    { left: walk.right, right: walk.right + 0.1, back: wallClawZ - 0.06, front: wallClawZ + 0.06, reach: 'wall' });
+  turns.push(V(windowStand.x, 0, walk.back + 0.02), V(walk.right - 0.02, 0, wallClawZ));
+  return { areas, turns, anchors, stock, obstacles, size };
 }
 function crossesBlock(p, q, b) {
   let low = 0, high = 1;
@@ -177,8 +185,13 @@ function crossesBlock(p, q, b) {
   return low < high;
 }
 
-function installLayout(data, plan) {
+function installLayout(data, plan, finish = roomFinish, look = roomLook) {
   const previous = homeLayout;
+  if (roomSize !== plan.size || finish !== roomFinish || look !== roomLook) {
+    if (roomSize !== plan.size) fitRoom(plan.size);
+    roomLook = look;
+    applyFinish(finish);
+  }
   homeLayout = data;
   walkAreas = plan.areas;
   bends = plan.turns;
@@ -216,7 +229,7 @@ function installLayout(data, plan) {
     }
     site.surface.getWorldPosition(site.center);
   }
-  cameraFurniture = plan.stock ? null : roomPieces.filter((f) => f.padding).map((f) => {
+  cameraFurniture = plan.areas === originalFloor.areas ? null : roomPieces.filter((f) => f.padding).map((f) => {
     const b = furnitureRect(f, data[f.id], 0.07);
     const height = { sofa: 1.03, shelf: 1.31, tower: 1.62, fern: 1.14, tree: 1.16 }[f.id] || 0.22;
     return [b.left, b.right, b.back, b.front, height, f.id];
@@ -224,6 +237,7 @@ function installLayout(data, plan) {
   for (const obj of [ball, mouseToy, food, milk, visitor]) within(obj.position);
   for (const p of plushPool) if (!p.claimedBy) within(p.root.position);
   if (waterPuddle.active && !valid(waterPuddle.pos)) clearPuddle();
+  refreshShade();
   if (cats.length) settleRoom(previous);
 }
 
@@ -237,7 +251,7 @@ function settleRoom(previous) {
     if (c === passenger) continue;
     const perch = !c.flight && c.place;
     const den = c.mode === 'boxsleep' && c.den;
-    if (den || (perch && !c.partner && ['highNap', 'perch', 'bedrest'].includes(c.mode))) {
+    if (den || (perch && !c.partner && (restingOnFurniture(c) || c.mode === 'bedrest'))) {
       const id = den ? 'box' + dens.indexOf(den) : perch === bedSpot ? 'bed' :
         perch.shelf ? 'shelf' : perch.route === platforms ? 'tower' : perch.route ? null : 'sofa';
       if (id) {
@@ -272,27 +286,52 @@ function settleRoom(previous) {
 function loadLayout() {
   try {
     lastLayout = localStorage.getItem(layoutKey);
-    if (!lastLayout) return;
-    const data = JSON.parse(lastLayout);
-    const plan = inspectLayout(data);
-    if (plan.error) throw Error('Invalid layout');
-    installLayout(data, plan);
+    if (lastLayout === null) legacyLayout = localStorage.getItem(legacyLayoutKey);
+    if (lastLayout === null && legacyLayout === null) return;
+    // Leave the v1 save intact. Migrate it only when the user next saves.
+    const saved = lastLayout === null
+      ? { active: 'standard', rooms: { standard: JSON.parse(legacyLayout) } } : JSON.parse(lastLayout);
+    if (!Object.hasOwn(roomSizes, saved.active) || !saved.rooms) throw Error('Invalid room');
+    let activePlan;
+    for (const size of Object.values(roomSizes)) {
+      const data = saved.rooms[size.id];
+      if (!data && size.id !== saved.active) continue;
+      const plan = inspectLayout(data, size);
+      if (plan.error) {
+        layoutReadError = tr('{0}の配置を読み込めず、初期配置に戻しました。', tr(size.name));
+        continue;
+      }
+      homeLayouts[size.id] = data;
+      if (size.id === saved.active) activePlan = plan;
+    }
+    const data = homeLayouts[saved.active];
+    const finish = typeof saved.finish === 'string' && Object.hasOwn(roomFinishes, saved.finish) ? saved.finish : 'wood';
+    installLayout(data, activePlan ?? inspectLayout(data, roomSizes[saved.active]), finish, readLook(saved.look));
   } catch {
-    layoutReadError = lastLayout === null ? tr('このブラウザでは配置を保存できません。')
+    layoutReadError = lastLayout === null && legacyLayout === null ? tr('このブラウザでは配置を保存できません。')
       : tr('保存した配置を読み込めませんでした。初期配置を表示しています。');
   }
 }
-function saveLayout(data, plan) {
+function saveLayout(rooms, plan, finish = roomFinish, look = roomLook) {
   try {
-    if (localStorage.getItem(layoutKey) !== lastLayout)
+    if (localStorage.getItem(layoutKey) !== lastLayout ||
+        (lastLayout === null && localStorage.getItem(legacyLayoutKey) !== legacyLayout))
       return tr('別のタブで配置が変わりました。再読み込みしてください。');
-    const encoded = JSON.stringify(data);
+    const encoded = JSON.stringify({ active: plan.size.id, rooms, finish, look });
     localStorage.setItem(layoutKey, encoded);
     lastLayout = encoded;
     layoutReadError = '';
   } catch {
     layoutReadError = tr('配置はこのページを開いている間だけ有効です。');
   }
-  installLayout(data, plan);
+  homeLayouts = rooms;
+  const data = rooms[plan.size.id];
+  // A finish change does not invalidate a jump, an approach or a shared nap.
+  if (plan.size !== roomSize || data !== homeLayout) installLayout(data, plan, finish, look);
+  else if (finish !== roomFinish || look !== roomLook) {
+    roomLook = look;
+    applyFinish(finish);
+    refreshShade();
+  }
   return '';
 }

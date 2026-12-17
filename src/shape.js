@@ -152,6 +152,9 @@ function influences(x, y, z) {
     sm(0.225, 0.128, y - 0.38 * (X - 0.04)) *
     sm(0.012, 0.039, X + 0.096 * sm(0.171, 0.121, y)) *
     sm(0.007, 0.064, abs(z) + 0.075 * sm(0.154, 0.116, y));
+  // Blend the fold in front of the stifle into the belly. Otherwise the
+  // raised shin pulls a narrow strip of skin up into a spike when scratching.
+  if (!front) limb *= 1 - 0.48 * sm(-0.088, -0.028, z) * sm(0.098, 0.149, y);
   let blade = front ? 0.93 * sm(0.007, 0.037, X) * sm(0.017, 0.074, z) * sm(0.174, 0.243, y) * (1 - neck) : 0;
   let nape = sm(0.133, 0.222, z + 0.47 * (y - 0.271));
   let hip = front ? sm(0.166, 0.091, y - 0.28 * (z - 0.067)) : sm(0.188, 0.117, y - 0.31 * (z + 0.062));

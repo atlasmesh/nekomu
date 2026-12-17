@@ -2,6 +2,9 @@
 // the cat's centre, including room to turn, not the edges of the floor mesh.
 let walkAreas = [], bends = [];
 function mapFloor() {
+  // Only the original, unedited room uses these hand-tuned passages.
+  // layoutFloor builds the other floor plans from the furniture footprints.
+  const { walk } = roomSizes.standard;
   const patch = (left, right, back, front, reach) => walkAreas.push({ left, right, back, front, reach });
   const turn = (x, z) => bends.push(V(x, 0, z));
   const [windowBox, sideBox, frontBox] = dens.map((d) => d.center);
@@ -27,12 +30,12 @@ function mapFloor() {
   patch(stepEdge, sofaLeft, sill, 0);
   patch(-2.94, sofaLeft, sill, -0.10);
   patch(-2.94, pot.x - potRadius, -2.41, -0.10);
-  patch(pot.x + potRadius, windowBox.x - 0.49, -2.38, sill);
-  patch(pot.x + potRadius, windowBox.x - 0.49, -2.55, -2.38, 'glass');
-  patch(windowBox.x + 0.53, sofaLeft, -2.38, sill);
+  patch(pot.x + potRadius, windowBox.x - 0.49, walk.back, sill);
+  patch(pot.x + potRadius, windowBox.x - 0.49, pane.z + 0.29, walk.back, 'glass');
+  patch(windowBox.x + 0.53, sofaLeft, walk.back, sill);
   turn(stepEdge + 0.11, -0.23);
   turn(pot.x - potRadius - 0.12, sill + 0.12);
-  turn(-0.95, sill + 0.15);
+  turn(windowStand.x, sill + 0.15);
   turn(sofaLeft - 0.14, sill + 0.15);
   turn(sofaLeft - 0.12, sofaFront + 0.12);
 
@@ -40,8 +43,8 @@ function mapFloor() {
   const bedLeft = bed.position.x - 0.433 - 0.20;
   const bedFront = bed.position.z + 0.364 + 0.22;
   patch(-2.99, bedRight, 0.78, bedBack);
-  patch(-2.99, bedLeft, 0.78, 2.43);
-  patch(-2.99, litterBox.center.x - 0.49, bedFront, 2.43);
+  patch(-2.99, bedLeft, 0.78, walk.front);
+  patch(-2.99, litterBox.center.x - 0.49, bedFront, walk.front);
   turn(stepEdge + 0.11, 0.90);
   turn(-2.95, 0.90);
   turn(-2.95, bedFront + 0.11);
@@ -49,13 +52,13 @@ function mapFloor() {
   // Walk along the front of the sofa past the rotated carton. The other
   // wall passage is between the cat tree and the pot, by the scratching site.
   const slot = sideBox.z - 0.30 - 0.18;
-  patch(sideEdge, 2.94, sofaFront, slot);
+  patch(sideEdge, walk.right, sofaFront, slot);
   turn(sideEdge - 0.14, (sofaFront + slot) / 2);
   turn(sideEdge - 0.11, -0.16);
   const plantBack = towerPlant.position.z - 0.162 * towerPlant.scale.x - 0.24;
-  patch(towerEdge, 2.94, towerFront, plantBack);
-  patch(2.94, 3.04, towerFront, plantBack, 'wall');
-  patch(frontBox.x + 0.51, plantEdge, towerFront, 2.43);
+  patch(towerEdge, walk.right, towerFront, plantBack);
+  patch(walk.right, walk.right + 0.1, towerFront, plantBack, 'wall');
+  patch(frontBox.x + 0.51, plantEdge, towerFront, walk.front);
   turn(towerEdge - 0.13, towerFront + 0.13);
   turn(2.39, towerFront + 0.13);
   patch(towerEdge, 2.51, -0.08, 0.4, 'post');

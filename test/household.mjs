@@ -115,6 +115,32 @@ function verify() {
   check(b.collar === 'green' && b.bell && b.strap.visible && b.charm.visible &&
     b.strap.skeleton === b.model.skeleton && b.charm.skeleton === b.model.skeleton, 'lost collar');
   check(b.marking?.seed === 0 && toy.outfit === 9 && toy.model.userData.outfit === 9, 'lost seed or clothing');
+  const clock = t, random = seed, active = selected;
+  beginReview('wash');
+  const picker = $('reviewCat');
+  check(+picker.value === active.id && picker.options[0].text === b.name, 'wrong initial review cat or order');
+  seekReview(65);
+  review.angle = 1.45;
+  review.zoom = 0.8;
+  const rig = actors[0].root;
+  for (const cat of [b, a, b]) {
+    picker.value = cat.id;
+    picker.dispatchEvent(new Event('change'));
+    const actor = actors[0];
+    check(actor.root === rig && actor.root !== cat.root && actor.size === cat.size, 'wrong review rig');
+    check(actor.marking === cat.marking && actor.coat === cat.coat &&
+      actor.strap.visible === !!cat.collar && actor.charm.visible === cat.bell, 'wrong review appearance');
+    check(review.angle === 1.45 && review.zoom === 0.8 && !review.running && review.at === 65, 'reset review');
+  }
+  for (const frame of [65, 0, 165]) {
+    seekReview(frame);
+    showReview(0);
+    const actor = actors[0];
+    check(actor.coatUniforms.seatPressure.value === (frame ? 1 : 0) &&
+      (actor.shadow.position.z < -0.1) === !!frame, 'stale seat or shadow after seeking');
+  }
+  endReview();
+  check(selected === active && clock === t && random === seed && cats[0] === b, 'review changed room state');
   const before = window.snapshot();
   check(b.id === 1 && toy.root.visible && toy.itemId && toy.side === 1, 'lost torn toy');
   check(catAffinity(a, b) === 0.575, 'lost last nudge');
@@ -183,8 +209,10 @@ export async function checkRosterUI(browser) {
     await page.click('#sendOut');
     await page.keyboard.press('Escape');
     assert.equal(await page.innerText('#name'), 'こむぎ');
+    await page.click('#toggleUI');
+    await page.waitForSelector('#catCount');
     assert.equal(await page.innerText('#number'), '5匹');
-    await page.locator('#amount').press('Home');
+    for (let i = 0; i < 4; i++) await page.click('#minus');
     await page.click('#editCats');
     assert.ok(await page.isDisabled('#sendOut'));
     assert.ok(await page.isDisabled('#petBell'));

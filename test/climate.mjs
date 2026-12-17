@@ -32,6 +32,9 @@ export function checkClimate() {
   latest = -1e9;
   const basker = loose();
   disconnect(basker);
+  // Another cat already occupies the tower at startup. Keep its invitation
+  // from replacing the walk to the sunny spot under test.
+  basker.contagionUntil = t + 30;
   act(basker, 'wait', 0.1);
   check(seekSun(basker, 10), 'did not head for the sun');
   until(() => basker.basking, 30, 'never basked');
