@@ -75,13 +75,16 @@ function recordPass(kind) {
       const rig = actorRigs[i] ??= makeRig();
       actors[i] = { ...newCat(+picker.value, rig) };
     }
-    const clip = motionClips[kind];
+    const clip = review.clip;
     const jump = !!jumpNames[kind],
       solo = !!soloNames[kind],
       hz = jump ? 120 : clip?.hz ?? 60;
     cats = jump || solo || (clip && !clip.pair) ? [actors[0]] : actors;
     actors[1].root.visible = cats.length === 2;
-    if (clip) walkAreas = [{ left: -4, right: 4, back: -4, front: 4 }];
+    if (clip) {
+      const { x = 0, z = 0 } = clip.focus ?? {};
+      walkAreas = [{ left: x - 4, right: x + 4, back: z - 4, front: z + 4 }];
+    }
     function place(c, x, z, dir, mode = 'wait') {
       resetSlip(c);
       c.flight = c.place = c.reserved = c.queue = null;
@@ -198,7 +201,7 @@ function recordPass(kind) {
             opacity: c.petHand ? handMat.opacity : null,
             shadowY,
             seatPressure: c.coatUniforms.seatPressure.value,
-            air: c.mode === 'air',
+            air: c.mode === 'air' || (atShoji(c) && c.p.y > 0.01),
             feet: isTurn(kind)
               ? c.ground.map((g) => {
                   const pos = worldFoot(c, g.p.x, g.p.z);
@@ -206,7 +209,7 @@ function recordPass(kind) {
                   return { pos, air: !!g.air };
                 })
               : null,
-            pads: c.paws.map((o) => [o.position.x, o.position.z, o.material.opacity]),
+            pads: c.paws.map((o) => [o.position.x, o.position.z, o.material.opacity, c.insideStep ? o.position.y : null]),
           };
         }),
       );
@@ -225,12 +228,14 @@ function clearStage() {
   if (!stage) return;
   if (stage.original) applyProps(stage.objects, stage.original);
   for (const root of stage.roots) root.visible = false;
+  stage.dispose?.();
   stage.remove?.removeFromParent();
   handMat.opacity = review.handOpacity;
   review.stage = null;
 }
 function resetReviewCamera(r) {
   r.angle = r.clip?.angle ?? (r.kind === 'wash' ? -0.98 : r.care ? 1.86 : 0);
+  if (r.kind === 'litter') r.angle += litterBox.dir;
   if (r.kind === 'knock' || r.kind === 'bump')
     r.angle = shelfSpots[0].shelf.rotation.y + (r.kind === 'knock' ? 0.64 : -0.57);
   r.elevation = r.clip ? r.clip.elevation ?? 0.28 : r.jump || r.kind === 'gait' ? 0.079 : r.care ? 0.18 : PI / 2;
@@ -281,16 +286,19 @@ function beginReview(kind) {
     document.body.classList.add('review');
   }
   clearStage();
-  const r = review, jump = !!jumpNames[kind], solo = !!soloNames[kind], clip = motionClips[kind];
-  const reset = jump !== r.jump || solo !== r.solo || ((solo || clip || r.clip) && kind !== r.kind);
-  const fight = kind === 'spar' || kind === 'wrestle';
+  const r = review, jump = !!jumpNames[kind], solo = !!soloNames[kind];
+  const clip = kind === 'spar' ? fightClip($('reviewFight').value) :
+    kind === 'shoji' ? shojiClip($('reviewShoji').value) : motionClips[kind];
+  const reset = jump !== r.jump || solo !== r.solo || ((solo || clip || r.clip) && kind !== r.kind) ||
+    clip?.prank !== r.clip?.prank || clip?.action !== r.clip?.action;
+  const fight = (kind === 'spar' && !clip.prank) || kind === 'wrestle';
   Object.assign(r, { kind, jump, solo, clip, care: isCare(kind), hz: jump ? 120 : clip?.hz ?? 60 });
   // Each recording starts after its first simulation step. Keep the contact
   // frames visible at normal speed even when the display runs below 60 Hz.
   r.impacts = fight ? sparBeats.map(({ at }) => Math.ceil(at * r.hz) - 1 - (clip.trim || 0) * r.hz) : [];
   if (reset) {
     resetReviewCamera(r);
-    r.speed = jump ? 0.25 : fight || kind === 'spat' || clip?.tactic ? 1 : 0.5;
+    r.speed = jump ? 0.25 : fight || kind === 'spat' || clip?.tactic || clip?.prank ? 1 : 0.5;
     $('demoRate').textContent = r.speed + '×';
   }
   jumpFloor.visible = jump || solo || !!clip;
@@ -301,6 +309,8 @@ function beginReview(kind) {
   jumpBench.position.x = kind === 'up' ? 1.125 : -0.226;
   $(clip?.pair ? 'pairModes' : 'passModes').prepend($('reviewPartner'));
   $('reviewTarget').hidden = !['tease', 'spat', 'burst', 'tiptoe'].includes(kind);
+  $('reviewFight').hidden = kind !== 'spar';
+  $('reviewShoji').hidden = kind !== 'shoji';
   for (const tab of reviewTabs) {
     const modes = $(tab.getAttribute('aria-controls'));
     modes.hidden = !modes.querySelector('[data-pass="' + kind + '"]');
@@ -308,8 +318,8 @@ function beginReview(kind) {
   }
   $('stepsOption').hidden = !isTurn(kind);
   $('overhead').textContent = tr(jump || kind === 'gait' ? '真横に戻す' : r.care || clip ? '斜めに戻す' : '真上に戻す');
-  r.traceFeet = jump || ['tower', 'steps', 'bed', 'spar', 'wrestle', 'claw', 'ball', 'mouse'].includes(kind);
-  $('legend').innerHTML = kind === 'spar' ? tr('<i></i>右前足　<i></i>左前足') : r.traceFeet
+  r.traceFeet = jump || ['tower', 'steps', 'bed', 'box', 'litter', 'spar', 'wrestle', 'claw', 'shoji', 'ball', 'mouse'].includes(kind);
+  $('legend').innerHTML = kind === 'spar' || kind === 'shoji' ? tr('<i></i>右前足　<i></i>左前足') : r.traceFeet
     ? tr('<i></i>前足　<i></i>後ろ足')
     : kind === 'wash'
       ? tr('<i></i>前足　<i></i>口元')
@@ -374,12 +384,26 @@ function showReview(dt) {
     center = focus[0].p.clone();
     if (r.clip.pair) center.lerp(focus[1].p, 0.5);
     if (r.kind === 'box') center.set(0, 0, 0);
+    if (r.kind === 'litter') center.lerpVectors(litterBox.base, litterBox.center, 0.56);
     if (r.kind === 'ball' || r.kind === 'mouse') center.lerp(pair[0].props[0][0], 0.42);
     center.y += r.clip.pair || ['loaf', 'nap', 'listen', 'roll', 'hug', 'box'].includes(r.kind) ? 0.176 : 0.25;
     if (r.kind === 'bird') center.set(-1, 0.72, -2.03);
     if (r.kind === 'rain') center.y = 0.36;
     if (r.kind === 'rub') center.set(0, 0.21, 0);
+    if (r.clip.focus) center.copy(r.clip.focus);
     let distance = r.clip.distance ?? (r.clip.pair ? 1.48 : 1.23);
+    if (r.clip.snatch) {
+      // Keep the end of the toy visible between the two muzzles.
+      const close = restPulse(idx / r.hz, 0.64, 1.68, 1.95, 2.88);
+      center.lerp(pair[0].props[0][0], 0.38 * close);
+      distance -= 0.57 * close;
+    }
+    if (r.clip.prank === 'swoop') {
+      // Follow the landing down to paw height for the answering volley.
+      const close = sm(1.12, 2.64, idx / r.hz);
+      center.lerp(pair[0].p.clone().lerp(pair[1].p, 0.5).add(V(0, 0.18, 0)), close);
+      distance = mix(distance, 1.65, close);
+    }
     if (r.kind === 'spat') distance += max(0, range(pair[0].p, pair[1].p) - 0.72) * 1.2;
     dist = max(distance * min(1.68, max(1, 646 / innerHeight)), distance * 1.16 / camera.aspect) * r.zoom;
     if (innerHeight < 540 && !uiHidden) center.y += 0.041 * dist;
@@ -419,6 +443,7 @@ function showReview(dt) {
   camera.updateMatrixWorld();
   camera.up.set(0, 1, 0);
   if (pair[0].props) applyProps(r.stage.objects, pair[0].props);
+  r.stage?.show?.(idx);
   if (pair[0].opacity != null) handMat.opacity = pair[0].opacity;
   for (let k = 0; k < pair.length; k++) {
     let c = actors[k],
@@ -442,6 +467,7 @@ function showReview(dt) {
         v = p.pads[j];
       pad.position.x = v[0];
       pad.position.z = v[1];
+      if (v[3] != null) pad.position.y = v[3];
       pad.material.opacity = v[2];
     }
   }
@@ -474,7 +500,7 @@ function showReview(dt) {
   }
   if (!dots) return;
   if (steps) ctx.globalAlpha = 0.56;
-  const traces = r.kind === 'spar' ? [13, 9] : r.traceFeet ? [17, 9] : r.kind === 'wash' ? [39, 13] : r.kind === 'scratch' ? [21, 2] : [0, 2];
+  const traces = r.kind === 'spar' || r.kind === 'shoji' ? [13, 9] : r.traceFeet ? [17, 9] : r.kind === 'wash' ? [39, 13] : r.kind === 'scratch' ? [21, 2] : [0, 2];
   for (let k = 0; k < pair.length; k++) {
     let c = actors[k];
     for (let bone of traces) {
@@ -618,6 +644,8 @@ function rerecordReview() {
   showReview(0);
 }
 $('reviewTarget').onchange = rerecordReview;
+$('reviewFight').onchange = () => beginReview('spar');
+$('reviewShoji').onchange = () => beginReview('shoji');
 for (const [i, picker] of reviewPickers.entries()) {
   picker.onchange = () => {
     const other = reviewPickers[1 - i];

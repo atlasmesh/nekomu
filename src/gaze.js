@@ -78,6 +78,7 @@ function findCrossingTarget(c, g) {
 
   for (const o of cats) {
     if (o === c || !o.root.visible) continue;
+    if (o === c.snuggleWith && (c.sitSnug || o.sitSnug)) continue;
     if (isAloof(c) && o !== c.partner) continue;
     const jumping = !!o.flight;
     const spd = o.actual || 0;
@@ -138,6 +139,64 @@ function findCrossingTarget(c, g) {
   }
 
   return best;
+}
+
+// When two bonded cats sit shoulder-to-shoulder, let them share the same focal target
+// (a bird outside the window, a stare point, another cat ahead, or the viewer's camera).
+function sharedSnuggleTarget(c) {
+  const buddy = c.snuggleWith;
+  if (
+    !buddy ||
+    buddy.snuggleWith !== c ||
+    !(c.sitSnug || buddy.sitSnug) ||
+    !SIT_SNUGGLE_MODES.has(c.mode) ||
+    !SIT_SNUGGLE_MODES.has(buddy.mode) ||
+    c.place ||
+    buddy.place
+  ) {
+    return null;
+  }
+  const bg = gazeState(buddy);
+  if ((buddy.mode === 'windowWatch' || buddy.mode === 'stare') && bg.starePoint) {
+    return { key: 'shared:stare:' + buddy.id, point: bg.starePoint.clone() };
+  }
+  if (t < bg.lockUntil && bg.targetKey && bg.targetKey !== 'cat:' + c.id && !bg.targetKey.startsWith('shared:')) {
+    return { key: 'shared:' + bg.targetKey, point: bg.lockPoint.clone() };
+  }
+  const midX = (c.p.x + buddy.p.x) * 0.5;
+  const midZ = (c.p.z + buddy.p.z) * 0.5;
+  const midDir = buddy.dir + ang(c.dir - buddy.dir) * 0.5;
+  let best = null;
+  for (const o of cats) {
+    if (o === c || o === buddy || !o.root.visible || tucked(o)) continue;
+    const dx = o.p.x - midX;
+    const dz = o.p.z - midZ;
+    const d = hypot(dx, dz);
+    if (d < 0.45 || d > 4.6) continue;
+    const rel = abs(ang(atan2(dx, dz) - midDir));
+    if (rel > 1.15) continue;
+    const score = (1.2 - rel * 0.6 + (o.actual || 0) * 0.9) / (0.6 + d);
+    if (!best || score > best.score) {
+      best = {
+        key: 'shared:cat:' + o.id,
+        point: V(o.p.x, o.p.y + 0.24 * o.size, o.p.z),
+        score,
+      };
+    }
+  }
+  if (best) return best;
+  if (!inReplay(c) && typeof camera !== 'undefined' && camera) {
+    const dx = camera.position.x - midX;
+    const dz = camera.position.z - midZ;
+    const d = hypot(dx, dz);
+    if (d > 0.45 && d < 3.8 && abs(ang(atan2(dx, dz) - midDir)) < 1.05) {
+      return {
+        key: 'shared:camera',
+        point: V(camera.position.x, cl(camera.position.y, 0.24, 1.45), camera.position.z),
+      };
+    }
+  }
+  return null;
 }
 
 const GAZE_EXCLUSIVE_MODES = new Set([
@@ -345,8 +404,9 @@ function gazeFrame(c, age, dt, ctx) {
     return out;
   }
 
-  // 4. Crossing-target lock-on + boredom squint.
-  const hit = findCrossingTarget(c, g);
+  // 4. Crossing-target lock-on (or shared focal target while sitting shoulder-to-shoulder) + boredom squint.
+  const shared = sharedSnuggleTarget(c);
+  const hit = shared || findCrossingTarget(c, g);
   if (hit) {
     if (hit.key !== g.targetKey) {
       g.targetKey = hit.key;
@@ -355,7 +415,7 @@ function gazeFrame(c, age, dt, ctx) {
       g.avertSign = rand() < 0.5 ? 1 : -1;
     }
     g.lockPoint.copy(hit.point);
-    g.lockUntil = t + 0.55;
+    g.lockUntil = t + (shared ? 0.35 : 0.55);
   }
 
   const locked = t < g.lockUntil;
@@ -378,7 +438,10 @@ function gazeFrame(c, age, dt, ctx) {
   }
 
   const idleMode = mode === 'wait' || mode === 'sit' || mode === 'perch' || mode === 'bedrest';
-  if (!locked && (c.actual || 0) > 0.25) {
+  if (shared) {
+    g.boredom = max(0, g.boredom - dt * 0.4);
+    g.sameSince = t;
+  } else if (!locked && (c.actual || 0) > 0.25) {
     g.boredom = max(0, g.boredom - dt * 0.45);
     g.sameSince = t;
   } else if (locked || idleMode) {

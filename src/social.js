@@ -5,11 +5,12 @@
 
 const HUMAN_STANCE_MODES = new Set(['call', 'pet', 'greet', 'wand', 'flick']);
 const CAT_STANCE_MODES = new Set(['meet', 'groom', 'groomed', 'spar', 'pursue', 'flee', 'tease', 'reachBed']);
-const CONTAGION_MODES = new Set(['inspect', 'punch', 'stare', 'eat', 'highNap', 'perch', 'nap', 'loaf', 'sideSit', 'roll']);
+const CONTAGION_MODES = new Set(['inspect', 'punch', 'stare', 'eat', 'highNap', 'perch', 'nap', 'loaf', 'sideSit', 'roll', 'sit', 'windowWatch']);
 const FLOCK_IDLE_MODES = new Set(['wait', 'sit', 'loaf', 'sideSit', 'walk', 'sniff']);
 const HUMAN_VOICE_MODES = new Set(['call', 'pet', 'greet', 'wait', 'sit', 'walk', 'loaf', 'sideSit', 'perch']);
 const REST_SNUGGLE_MODES = new Set(['nap', 'loaf', 'sideSit', 'roll', 'listen']);
-const SNUGGLE_ACTIVE_MODES = new Set(['nap', 'loaf', 'sideSit', 'roll', 'listen', 'sit']);
+const SIT_SNUGGLE_MODES = new Set(['sit', 'stare', 'windowWatch']);
+const SNUGGLE_ACTIVE_MODES = new Set(['nap', 'loaf', 'sideSit', 'roll', 'listen', 'sit', 'stare', 'windowWatch']);
 
 // Curated pairwise affinities (-1: rivals, +1: inseparable) so the default room
 // and larger groups immediately show distinct relationships.
@@ -51,7 +52,7 @@ function catAffinity(a, b) {
   if (!key) return 0;
   if (actors.includes(a) && actors.includes(b)) {
     if (review?.kind === 'wrestle') return -1;
-    if (review?.kind === 'snuggle') return 1;
+    if (review?.kind === 'snuggle' || review?.kind === 'sitSnuggle') return 1;
     return baseAffinity(a.id, b.id);
   }
   if (!affinityMap.has(key)) {
@@ -201,6 +202,10 @@ function pursuitPace(c) {
 }
 
 function resetSocial(c) {
+  c.prank = null;
+  c.snatching = false;
+  c.snatch = c.getaway = c.lostPlush = null;
+  c.reclaim = null;
   c.groomPlan = c.visitPlan = c.teaseApproach = null;
   c.retaliating = false;
   c.pursuit = null;
@@ -215,6 +220,7 @@ function resetSocial(c) {
   c.socialCooldown = t + 3;
   c.flock = null;
   c.snuggleWith = null;
+  c.sitSnug = null;
   c.contagionUntil = 0;
   c.lastBroadcastKey = null;
 }
@@ -222,8 +228,12 @@ function resetSocial(c) {
 function clearFlock(c) {
   if (!c) return;
   c.flock = null;
-  if (c.snuggleWith && c.snuggleWith.snuggleWith === c) c.snuggleWith.snuggleWith = null;
+  if (c.snuggleWith && c.snuggleWith.snuggleWith === c) {
+    c.snuggleWith.snuggleWith = null;
+    c.snuggleWith.sitSnug = null;
+  }
   c.snuggleWith = null;
+  c.sitSnug = null;
 }
 
 function socialLabel(c) {
@@ -245,6 +255,16 @@ function socialLabel(c) {
     !tucked(c.snuggleWith) &&
     range(c.p, c.snuggleWith.p) < 0.85
   ) {
+    if (
+      (c.sitSnug || c.snuggleWith.sitSnug) &&
+      SIT_SNUGGLE_MODES.has(c.mode) &&
+      SIT_SNUGGLE_MODES.has(c.snuggleWith.mode)
+    ) {
+      if (c.mode === 'windowWatch' || c.snuggleWith.mode === 'windowWatch') {
+        return tr('{0}と並んで眺めています', displayName(c.snuggleWith));
+      }
+      return tr('{0}と並んで座っています', displayName(c.snuggleWith));
+    }
     return tr('{0}と寄り添っています', displayName(c.snuggleWith));
   }
   return null;
@@ -310,8 +330,12 @@ function tickSocial(c, dt) {
       tucked(buddy) ||
       range(c.p, buddy.p) > 0.92
     ) {
-      if (buddy.snuggleWith === c) buddy.snuggleWith = null;
+      if (buddy.snuggleWith === c) {
+        buddy.snuggleWith = null;
+        buddy.sitSnug = null;
+      }
       c.snuggleWith = null;
+      c.sitSnug = null;
     }
   }
 
@@ -477,6 +501,10 @@ function tickFlockMember(c) {
       approachForNap(c, buddy, f);
       return;
     }
+    if (f.seat) {
+      approachForSit(c, buddy, f);
+      return;
+    }
     if (c.mode === 'walk' && range(c.p, c.goal) < 0.16) {
       c.heading = buddy.dir + rn(-0.34, 0.34);
       c.snuggleWith = buddy;
@@ -637,9 +665,15 @@ function tickCatStance(c, dt, near) {
     return;
   }
 
-  // Bonded friends snuggle up when one is resting, or groom each other instead of fighting.
+  // Bonded friends snuggle up when one is resting or sitting, or groom each other instead of fighting.
   if (bonded) {
-    if (REST_SNUGGLE_MODES.has(o.mode) && !o.partner && !o.place && !c.snuggleWith && rand() < 0.76) {
+    if (
+      (REST_SNUGGLE_MODES.has(o.mode) || SIT_SNUGGLE_MODES.has(o.mode)) &&
+      !o.partner &&
+      !o.place &&
+      !c.snuggleWith &&
+      rand() < 0.76
+    ) {
       if (seekSnuggle(c, o)) return;
     }
     if (canPair && rand() < 0.72) {
@@ -711,6 +745,16 @@ function socialTail(c, angle, tailYaw, tm, f, ctx) {
     tailYaw += 0.56 * sin(tm * 4.8 - 3.6 * f) * f * alert;
   }
 
+  const sitPair =
+    c.snuggleWith &&
+    (c.sitSnug || c.snuggleWith.sitSnug) &&
+    (c.sit || 0) > 0.35;
+  if (sitPair) {
+    // Curl the tail gently away from the shoulder-to-shoulder companion so it stays clear.
+    const toward = localFoot(c, c.snuggleWith.p).x >= 0 ? 1 : -1;
+    tailYaw += -toward * 0.44 * f * cl((c.sit - 0.35) / 0.65);
+  }
+
   return { angle, yaw: tailYaw };
 }
 
@@ -778,6 +822,98 @@ function settleSnuggle(c, dt) {
   if (settling) c.p.lerpVectors(fit.from, fit.to, sm(0.08, 1.05, age));
 }
 
+// Side-by-side seated snuggle: two bonded cats sit shoulder-to-shoulder facing
+// almost the same direction, often watching another cat, a bird, or the camera.
+function planSideBySideSit(c, buddy) {
+  if (!SIT_SNUGGLE_MODES.has(buddy.mode) || buddy.snuggleWith || buddy.partner) return null;
+  if (buddy.mode === 'windowWatch' && buddy.windowKind === 'rain') return null;
+  // Half-width of the seated torso measured on the posed high-detail mesh.
+  // Angle the newcomer slightly inward so the hindquarters stay clear while
+  // the chest, shoulders and head tuck snugly against the companion.
+  const halfWidth = (o) => (0.078 + 0.004 * o.plump) * o.size;
+  const preferredSide = localFoot(buddy, c.p).x >= 0 ? 1 : -1;
+  const open = (p) => valid(p) && clear(p, 0.32, c, buddy);
+  for (const side of [preferredSide, -preferredSide]) {
+    const sideAngle = buddy.dir + side * (PI / 2);
+    const origin = ahead(buddy.p, buddy.dir, 0.026 * min(c.size, buddy.size));
+    const seat = ahead(origin, sideAngle, halfWidth(c) + halfWidth(buddy));
+    const faceDir = buddy.dir - side * 0.44;
+    const target = ahead(seat, sideAngle, 0.064 * max(c.size, buddy.size));
+    if (!open(seat) || !open(target) || !straightWalk(target, seat)) continue;
+    const beside = range(c.p, target) < 0.06 && abs(ang(c.dir - buddy.dir)) < 0.35;
+    let approach = beside ? null : ahead(target, buddy.dir + PI, 0.3 * c.size);
+    if (approach && (!open(approach) || !straightWalk(approach, target))) {
+      // Allow direct entry near a wall or corner when behind the seat is blocked.
+      approach = null;
+    }
+    return { seat, target, approach, faceDir, side, anchor: buddy.p.clone() };
+  }
+  return null;
+}
+
+function approachForSit(c, buddy, f) {
+  if (
+    !SIT_SNUGGLE_MODES.has(buddy.mode) ||
+    (buddy.mode === 'windowWatch' && buddy.windowKind === 'rain') ||
+    buddy.partner ||
+    buddy.snuggleWith ||
+    c.mode !== (f.arrived ? 'wait' : 'walk') ||
+    range(buddy.p, f.anchor) > 0.02 ||
+    !clear(f.seat, 0.3, c, buddy)
+  ) {
+    c.flock = null;
+    return;
+  }
+  if (!f.arrived) {
+    if (range(c.p, c.goal) > 0.08) return;
+    if (f.approach) {
+      f.approach = null;
+      c.goal.copy(f.target);
+      return;
+    }
+    f.arrived = true;
+    act(c, 'wait', 3);
+    c.heading = buddy.dir;
+    return;
+  }
+  if (abs(ang(c.dir - c.heading)) > 0.04 || c.speed > 0.02 || c.ground?.some((g) => g.air)) return;
+  c.flock = null;
+  if (range(c.p, f.seat) > 0.17 || !straightWalk(c.p, f.seat)) return;
+  c.snuggleWith = buddy;
+  buddy.snuggleWith = c;
+  const dur = rn(14, 28);
+  if (buddy.mode === 'sit') {
+    buddy.timer = max(buddy.timer, t - buddy.since + rn(9, 15));
+  }
+  act(c, 'sit', dur);
+  c.heading = f.faceDir;
+  c.sitSnug = { from: c.p.clone(), to: f.seat, anchor: f.anchor, side: f.side, since: t };
+  if (t >= (c.voiceUntil || 0) && rand() < 0.35) speak(c, 'trill');
+  nudgeAffinity(c, buddy, 0.02);
+}
+
+// Slide the newcomer gently into shoulder-to-shoulder contact while lowering the hips.
+function settleSitSnuggle(c, dt) {
+  const fit = c.sitSnug, buddy = c.snuggleWith;
+  const age = t - fit.since;
+  const settling = age - dt < 0.85;
+  const expected = settling ? fit.from.clone().lerp(fit.to, sm(0.06, 0.85, age - dt)) : fit.to;
+  if (
+    !buddy ||
+    buddy.snuggleWith !== c ||
+    c.mode !== 'sit' ||
+    !SIT_SNUGGLE_MODES.has(buddy.mode) ||
+    buddy.partner ||
+    c.partner ||
+    range(buddy.p, fit.anchor) > 0.02 ||
+    range(c.p, expected) > 0.012
+  ) {
+    c.sitSnug = null;
+    return;
+  }
+  if (settling) c.p.lerpVectors(fit.from, fit.to, sm(0.06, 0.85, age));
+}
+
 // Helper: pick a cozy floor spot right beside a bonded friend for snuggling.
 function pickSnuggleSpot(c, buddy) {
   const gap = 0.38 * (c.size + buddy.size) * 0.5;
@@ -818,7 +954,13 @@ function seekSnuggle(c, preferred = null) {
     if (!isBonded(c, o)) continue;
     const d = range(c.p, o.p);
     if (d > 4.6) continue;
-    const restingBonus = REST_SNUGGLE_MODES.has(o.mode) ? 0.55 : o.mode === 'sit' || o.mode === 'wait' ? 0.18 : -0.35;
+    const restingBonus = REST_SNUGGLE_MODES.has(o.mode)
+      ? 0.55
+      : SIT_SNUGGLE_MODES.has(o.mode)
+        ? 0.48
+        : o.mode === 'wait'
+          ? 0.18
+          : -0.35;
     if (!preferred && restingBonus < 0) continue;
     const score = catAffinity(c, o) * 1.4 + restingBonus - d * 0.16;
     if (score > bestScore) {
@@ -828,11 +970,17 @@ function seekSnuggle(c, preferred = null) {
   }
   if (!best) return false;
 
-  if (cats.some((o) => o.flock?.back && o.flock.leader === best)) return false;
+  if (cats.some((o) => (o.flock?.back || o.flock?.seat) && o.flock.leader === best)) return false;
   const nap = planBackToBackNap(c, best);
   if (nap) {
     c.flock = { kind: 'snuggle', leader: best, ...nap, until: t + 13 };
     go(c, nap.approach || nap.target);
+    return true;
+  }
+  const seated = planSideBySideSit(c, best);
+  if (seated) {
+    c.flock = { kind: 'snuggle', leader: best, ...seated, until: t + 13 };
+    go(c, seated.approach || seated.target);
     return true;
   }
 
@@ -1084,6 +1232,7 @@ function updateContagion() {
     const isStare = leader.mode === 'stare';
     const isPerch = restingOnFurniture(leader);
     const isRest = REST_SNUGGLE_MODES.has(leader.mode) && !leader.place;
+    const isSitWatch = SIT_SNUGGLE_MODES.has(leader.mode) && !leader.place && leader.windowKind !== 'rain';
     const anchor = isInspect && visitor.visible
       ? visitor.position.clone()
       : isStare && leader.gazeState?.starePoint
@@ -1102,17 +1251,19 @@ function updateContagion() {
       const aff = catAffinity(o, leader);
       if (aff <= -0.3) continue;
 
-      // Floor rest contagion is specifically for bonded friends snuggling together.
-      if (isRest) {
-        if (!isBonded(o, leader) || o.snuggleWith) continue;
-        if (range(o.p, leader.p) > 3.8) continue;
-        const prob = 0.38 + 0.35 * aff + 0.22 * (o.needs?.sleep || 0.3);
-        if (rand() >= prob) continue;
-        if (seekSnuggle(o, leader)) {
-          o.contagionUntil = t + rn(14, 24);
-          recruited++;
+      // Floor rest and seated watch contagion let bonded friends snuggle up side-by-side.
+      if (isRest || isSitWatch) {
+        if (isBonded(o, leader) && !o.snuggleWith && range(o.p, leader.p) <= 3.8) {
+          const prob = isRest
+            ? 0.38 + 0.35 * aff + 0.22 * (o.needs?.sleep || 0.3)
+            : 0.34 + 0.38 * aff + (leader.mode === 'windowWatch' ? 0.22 : 0.1);
+          if (rand() < prob && seekSnuggle(o, leader)) {
+            o.contagionUntil = t + rn(14, 24);
+            recruited++;
+            continue;
+          }
         }
-        continue;
+        if (isRest || !isStare) continue;
       }
 
       const dist = isStare ? range(o.p, leader.p) : range(o.p, anchor);
@@ -1163,4 +1314,7 @@ function stepSocial(dt) {
   socialScanAt = t + 0.25;
   updateFoodFlock();
   updateContagion();
+  if (roomActivity !== 'quiet' && cats.some(c => prankPerch(c) || canSnatch(c))) {
+    for (const c of cats) if (tryPrank(c)) break;
+  }
 }

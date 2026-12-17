@@ -39,7 +39,7 @@ function prepareJump(c, q, style) {
   let touchY = down ? (shelf ? 0.092 : 0.077) : pounce ? 0.022 : up ? 0.043 : 0.046;
   if (between) touchY = 0.033;
   let top = max(S * launchY, h + S * touchY) + (down ? 0.005 : pounce ? 0.055 : up ? 0.064 : 0.164);
-  if (napSlip) top = 0;
+  if (slip) top = 0;
   if (style === 'bound') top += 0.16;
   if (between) top = h + S * touchY + 0.044;
   // On a narrow descent the shoulders go over the lip first. The
@@ -203,6 +203,11 @@ function jumpTick(c, dt) {
     j.progress = u;
     if (u >= 1) {
       let extra = t - c.since - j.time;
+      if (j.rebound) {
+        launch(c, j.rebound, 'slip');
+        c.since -= extra;
+        return;
+      }
       c.place = j.up || j.stepDown ? c.reserved : null;
       act(c, 'land', 0.336);
       c.since = t - extra;

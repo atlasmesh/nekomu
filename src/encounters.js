@@ -355,6 +355,7 @@ function catchVisitor(host, visitor, plan) {
   const spots = [ahead(stop, axis + PI, 0.258 * (host.size + visitor.size)), stop];
   if (!spots.every(p => valid(p) && clear(p, 0.37, host, visitor)) ||
       !straightWalk(host.p, stop)) return;
+  if (visitor.plush) releasePlush(visitor);
   for (const [i, c] of [host, visitor].entries()) {
     c.pursuit = null;
     c.social = 'spar';

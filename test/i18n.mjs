@@ -74,6 +74,17 @@ export async function checkLanguage(browser) {
     assert.equal(await page.textContent('#reviewCat option:checked'), '铃铛');
     assert.equal(await page.textContent('#reviewPartner option:checked'), 'おやつ');
     assert.equal(await page.textContent('[data-pass="wrestle"]'), '扭打');
+    assert.equal(await page.textContent('[data-pass="sitSnuggle"]'), '并排坐');
+    await page.click('[aria-controls="playModes"]');
+    await page.click('[data-pass="shoji"]');
+    assert.equal(await page.getAttribute('#reviewShoji', 'aria-label'), '撕破纸拉门的方式');
+    await page.selectOption('#reviewShoji', 'face');
+    await page.locator('#scrub').evaluate((el) => {
+      el.value = 188;
+      el.dispatchEvent(new Event('input'));
+    });
+    await page.waitForFunction(() => document.querySelector('#demoPhase').textContent === '探头往外看');
+    assert.equal(await page.textContent('#legend'), '右前爪　左前爪');
     assert.deepEqual(errors, []);
     await checkEnglishFallback(browser);
     console.log('checkLanguage passed.');
@@ -103,7 +114,13 @@ async function checkEnglishFallback(browser) {
     await page.click('#cancelRoom');
     await page.click('#help');
     assert.equal(await page.innerText('#guideTitle'), 'How to play');
-    await page.keyboard.press('Escape');
+    await page.click('#demo');
+    await page.click('[aria-controls="pairModes"]');
+    await page.click('[data-pass="spar"]');
+    assert.equal(await page.getAttribute('#reviewFight', 'title'), 'Sparring scenario');
+    await page.selectOption('#reviewFight', 'snatchCounter');
+    assert.equal(await page.textContent('#reviewFight option:checked'), 'Swat back');
+    await page.click('#leaveReview');
     await page.click('#editCats');
     await page.click('#journalToggle');
     assert.equal(await page.innerText('#houseTitle'), 'Cat journal');

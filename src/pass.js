@@ -38,6 +38,7 @@ function resetSlip(c) {
 }
 function closeContact(a, b) {
   if (a.partner !== b) return false;
+  if (a.snatch) return true;
   // The broad sleeping discs include empty space above the flank. Let
   // the visitor lean over it only on the final step to the chosen spot.
   const visitor = a.teaseApproach || a.visitPlan ? a : b;
@@ -334,6 +335,7 @@ function contactBody(c) {
 function separate(dt) {
   for (let a of cats) {
     if (a.sleepPlan?.snug) settleSnuggle(a, dt);
+    if (a.sitSnug) settleSitSnuggle(a, dt);
     contactBody(a);
     a.overlap = 0;
     a.pushX = a.pushZ = 0;
@@ -346,7 +348,12 @@ function separate(dt) {
         if (closeContact(a, b)) continue;
         // The backs were aligned against the curled coats. Retain the
         // ordinary, wider collision discs for every other passing cat.
-        if (a.snuggleWith === b && b.snuggleWith === a && (a.sleepPlan?.snug || b.sleepPlan?.snug)) continue;
+        if (
+          a.snuggleWith === b &&
+          b.snuggleWith === a &&
+          (a.sleepPlan?.snug || b.sleepPlan?.snug || a.sitSnug || b.sitSnug)
+        )
+          continue;
         if (a.place || b.place || abs(a.p.y - b.p.y) > 0.145 || range(a.p, b.p) > 0.709)
           continue;
         let x = a.p.x - b.p.x,

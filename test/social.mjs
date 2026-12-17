@@ -70,11 +70,19 @@ export function checkSparContact() {
   const counters = new Set(), warnings = new Set(), hands = new Set(), stances = new Set();
   function sample(play) {
     const [first, second] = cats.map(c => ({ ...c, sparPaw: -1, needs: { play, sleep: 1 - play } }));
-    let punches = 0, kicks = 0;
+    let punches = 0, kicks = 0, hits = 0;
+    const replies = new Set();
     const lengths = new Set(), bursts = new Set();
     for (let i = 0; i < 48; i++) {
       t = initialTime + i * 0.821;
       const { beats, warnings: [one, two], bout, rise } = planSpar(first, second);
+      for (const beat of beats) {
+        replies.add(beat.stumble ? 'stumble' : beat.dodge || (beat.late ? 'late' : 'hit'));
+        if (!beat.dodge) hits++;
+      }
+      if (beats.every(beat => beat.dodge)) throw Error('no contact at all');
+      if (bout.pounce && (!beats.at(-1).stumble || beats.at(-1).lead === bout.counter))
+        throw Error('wrong cat pounced after loss of balance');
       stances.add(!!rise);
       warnings.add(one.start < two.start);
       hands.add(beats.at(-1).hand);
@@ -98,7 +106,8 @@ export function checkSparContact() {
       punches += beats.length;
       kicks += bout.kicks.length;
     }
-    if (lengths.size < 2 || bursts.size < 2) throw Error('identical exchanges across encounters');
+    if (lengths.size < 2 || bursts.size < 2 || replies.size !== 5 || hits < 0.55 * punches)
+      throw Error('missing spar reactions or too few ordinary contacts');
     return { punches, kicks };
   }
   const sleepy = sample(0), playful = sample(1);
@@ -138,7 +147,7 @@ export function checkSparContact() {
       for (const c of cats) {
         const angle = c.partner && abs(ang(c.dir - yaw(c.p, c.partner.p)));
         if (c.mode === 'meet' && angle > PI / 2) throw Error('circled meeting spot');
-        if (c.mode !== 'spar') continue;
+        if (c.mode !== 'spar' || c.wrestle) continue;
         const age = t - c.since;
         plan ??= c.sparPlan;
         if (!plan || c.sparPlan !== plan) throw Error('sparring clocks diverged');
@@ -156,7 +165,8 @@ export function checkSparContact() {
           throw Error('missed scheduled stroke');
         if (angle > 0.06) throw Error('sparring cat turned away');
         const gap = pawGap(c, action.paw);
-        if (!(gap < 0.004 && gap > -0.012)) throw Error(c.name + ' ' + action.kind + ' paw gap ' + gap);
+        if (beat.dodge ? !(gap > 0.012) : !(gap < 0.004 && gap > -0.012))
+          throw Error(c.name + ' ' + action.kind + ' ' + (beat.dodge || 'hit') + ' paw gap ' + gap);
         const bone = action.paw > 0 ? 13 : 9;
         const palm = V(0, -1, 0).transformDirection(c.m[bone]);
         const alignment = beat.kind === 'bat' ? -action.paw * palm.x : -palm.y;
@@ -729,6 +739,77 @@ export function checkSnuggleContact() {
   park(third, V(-0.34, 0, 0.2), 0, 1, 0);
   act(b, 'nap', 90);
   check(seekSnuggle(a, b) && !a.flock.back && a.goal.x > 0, 'chosen flank occupied by a third cat');
+
+  // Side-by-side seated snuggle: shoulder-to-shoulder contact, shared gaze, and clean release.
+  function checkSitFlanks(sitter, visitor) {
+    const bands = new Map(), p = V();
+    const side = localFoot(sitter, visitor.p).x >= 0 ? 1 : -1;
+    let gap = Infinity;
+    for (const c of [sitter, visitor]) {
+      c.root.updateMatrixWorld();
+      const pos = c.model.geometry.attributes.position;
+      for (let i = 0; i < nearBody.attributes.position.count; i++) {
+        c.model.applyBoneTransform(i, p.fromBufferAttribute(pos, i));
+        p.applyMatrix4(c.root.matrixWorld).sub(sitter.p);
+        if (p.y < 0.03) continue;
+        const z = sin(sitter.dir) * p.x + cos(sitter.dir) * p.z;
+        const x = (cos(sitter.dir) * p.x - sin(sitter.dir) * p.z) * side;
+        const key = Math.round(z / 0.008) * 100 + Math.round(p.y / 0.008);
+        if (c === sitter) bands.set(key, max(x, bands.get(key) ?? -Infinity));
+        else if (bands.has(key)) gap = min(gap, x - bands.get(key));
+      }
+    }
+    check(gap >= -0.008 && gap <= 0.009, 'gap between seated flanks ' + gap + ' dist=' + range(sitter.p, visitor.p).toFixed(4) + ' snug=' + !!visitor.sitSnug);
+    const relDir = ang(visitor.dir - sitter.dir);
+    check(abs(relDir) > 0.3 && abs(relDir) < 0.65 && relDir * side < 0, 'seated visitor should angle inward');
+    const headDist = sitter.root.localToWorld(sitter.head.clone()).distanceTo(visitor.root.localToWorld(visitor.head.clone()));
+    check(headDist < 0.19 * (sitter.size + visitor.size) * 0.5, 'heads not tucked close together ' + headDist.toFixed(4));
+  }
+
+  for (const [sitter, visitor, sitterSize, visitorSize, dir, plump] of [
+    [b, a, 1, 1, 0, null],
+    [a, b, 1.075, 0.84, 0.6, a],
+  ]) {
+    latest = -1e9;
+    const start = V(0, 0, 0.15);
+    park(sitter, start, dir, sitterSize, +(sitter === plump));
+    park(visitor, ahead(start, dir + PI / 2, 0.85), dir, visitorSize, +(visitor === plump));
+    park(third, ahead(start, dir, 1.8), dir + PI, 1, 0);
+    for (const c of cats) {
+      if (!c.stance) resetSocial(c);
+      c.contagionUntil = t + 20;
+      c.interfereCooldown = t + 30;
+    }
+    act(sitter, 'sit', 60);
+    act(third, 'sit', 60);
+    step(40);
+    const before = journals[visitor.id]?.friends[sitter.id]?.snuggle || 0;
+    check(seekSnuggle(visitor, sitter) && visitor.flock?.seat, 'missing side-by-side sit invitation');
+    for (let i = 0; i < 600 && !visitor.sitSnug; i++) step();
+    check(visitor.sitSnug && visitor.snuggleWith === sitter && sitter.snuggleWith === visitor, 'missing seated pair');
+    for (let i = 0; i < 110; i++) {
+      const last = visitor.p.clone();
+      step();
+      check(range(visitor.p, last) < 0.004, 'jump while sliding into seated snuggle');
+      if (i === 70 || i === 109) checkSitFlanks(sitter, visitor);
+    }
+    check(socialLabel(visitor) === sitter.name + 'と並んで座っています', 'wrong side-by-side sit label');
+    check(
+      gazeState(visitor).lockPoint.distanceTo(third.p) < 0.5 &&
+      gazeState(sitter).lockPoint.distanceTo(third.p) < 0.5,
+      'seated pair did not share gaze toward the third cat',
+    );
+    check(
+      journals[visitor.id].friends[sitter.id].snuggle === before + 1 &&
+      journals[sitter.id].friends[visitor.id].snuggle === before + 1,
+      'wrong seated snuggle journal count',
+    );
+    select(visitor);
+    doAction('call');
+    step(20);
+    check(!visitor.sitSnug && !visitor.snuggleWith && !sitter.snuggleWith, 'recall left seated pair attached');
+    check(sitter.mode === 'sit', 'recall disturbed the seated companion');
+  }
 }
 
 // Runs inside the simulator bundle: pairwise cat affinity, bonded snuggling,

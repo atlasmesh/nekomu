@@ -1,13 +1,13 @@
-// The motion viewer uses the same seven contacts on every replay.
+// The motion viewer uses the same seven attempts on every replay.
 const sparDuration = 2.65;
 const foldedGuard = { reach: 0, curl: 1, lift: 1, sweep: 0.16 };
 const sparBeats = [
   { at: 1.20, lead: true,  hand: 1, kind: 'bat' },
-  { at: 1.35, lead: false, hand: 1, kind: 'bat' },
+  { at: 1.35, lead: false, hand: 1, kind: 'bat', dodge: 'duck' },
   { at: 1.50, lead: true,  hand: 1, kind: 'poke' },
   { at: 1.95, lead: false, hand: -1, kind: 'poke' },
-  { at: 2.08, lead: true,  hand: -1, kind: 'bat' },
-  { at: 2.20, lead: false, hand: -1, kind: 'bat' },
+  { at: 2.08, lead: true,  hand: -1, kind: 'bat', late: true },
+  { at: 2.20, lead: false, hand: -1, kind: 'bat', dodge: 'lean' },
   { at: 2.35, lead: true,  hand: -1, kind: 'bat' },
 ];
 
@@ -75,6 +75,26 @@ function planSpar(lead, other) {
   const warnings = planWarnings(pair, energy, edge, beats[0].at, draw);
   const bout = planWrestle(lead.retaliating ? [1, 1] : energy, edge, intensity, draw);
   const rise = draw() < 0.14 + 0.5 * intensity ? restart : null;
+  // Commit the response at planning time. Rapid replies leave less time to
+  // get clear. A clean hit remains the most common result, even for agile cats.
+  let contacts = 0;
+  for (const [i, beat] of beats.entries()) {
+    const defender = beat.lead ? 1 : 0;
+    const rushed = i && beat.at - beats[i - 1].at < 0.15;
+    const chance = 0.19 + 0.19 * energy[defender] - (rushed ? 0.09 : 0);
+    const roll = draw(), last = i === beats.length - 1;
+    if (roll < chance && (!last || contacts)) {
+      beat.dodge = draw() < (beat.kind === 'bat' ? 0.55 : 0.24) ? 'duck' : 'lean';
+      if (last && draw() < 0.32 + 0.36 * intensity) {
+        beat.stumble = true;
+        bout.counter = !beat.lead;
+        bout.pounce = true;
+      }
+    } else {
+      beat.late = roll < chance + 0.15;
+      contacts++;
+    }
+  }
   return { beats, duration: at + 0.3, intensity, warnings, bout, rise };
 }
 
@@ -84,11 +104,11 @@ function sparStance(c, age, duration) {
   const first = c.sparPlan ? c.sparPlan.rise : review?.kind === 'spar' && sparBeats[3];
   if (!first) return null;
   const lead = first.lead === !!c.lead;
-  const u = age - first.at + (lead ? 0.37 : 0.313);
+  const u = age - first.at + (lead ? 0.37 : 0.282);
   const left = duration - age;
   if (u <= 0) return null;
   const lift = sm(0.079, 0.295, u) * sm(0.072, 0.25, left);
-  const height = cl((lead ? 1 : 0.84) + 0.86 * (c.partner.size / c.size - 1), 0.68, 1.09);
+  const height = cl((lead ? 1 : 0.74) + 0.86 * (c.partner.size / c.size - 1), 0.68, 1.09);
   const brace = restPulse(u, 0, 0.09, 0.108, 0.22);
   return { lift, rise: lift * height, brace, u, left };
 }
@@ -112,10 +132,23 @@ function sparAction(c, age, dt) {
   const action = { warning, warn, stance: sparStance(c, age, duration), lift: 0, reach: 0, flinch: 0 };
   for (const [i, beat] of beats.entries()) {
     const a = age - beat.at;
-    if (a < -0.20 || a > 0.20) continue;
+    if (a < -0.20 || a > 0.39) continue;
     if (beat.lead !== !!c.lead) {
+      if (beat.dodge) {
+        const side = c.partner.sparPaw * beat.hand;
+        const evade = restPulse(a, -0.094, -0.008, 0.025, 0.127);
+        const stumble = beat.stumble ? restPulse(a, 0.014, 0.133, 0.264, 0.39) : 0;
+        if (evade || stumble) {
+          action.evade = evade;
+          action.dip = beat.dodge === 'duck' ? evade : 0;
+          action.sway = side * ((beat.dodge === 'lean' ? evade : 0.36 * evade) + stumble);
+          action.stumble = stumble;
+        }
+        continue;
+      }
+      if (beat.late) action.late = max(action.late || 0, restPulse(a, -0.045, 0.042, 0.064, 0.13));
       if (a <= 0 || a >= 0.136) continue;
-      action.flinch = restPulse(a, 0.017, 0.055, 0.064, 0.136);
+      action.flinch = restPulse(a, beat.late ? 0.028 : 0.012, 0.055, 0.064, 0.13);
       action.deflect = beat.kind === 'bat' && c.partner ? c.partner.sparPaw * beat.hand * action.flinch : 0;
       continue;
     }
@@ -143,7 +176,7 @@ function sparAction(c, age, dt) {
 // clock and centre line, even when the second cat is ticked first.
 const wrestleDuration = 2.34;
 const reviewBout = {
-  counter: false, lastKick: 1.19, duration: wrestleDuration,
+  counter: false, pounce: true, lastKick: 1.19, duration: wrestleDuration,
   kicks: [
     [0.695, 0.76, 0.779, 0.89], [0.82, 0.89, 0.907, 1.01],
     [0.964, 1.035, 1.06, 1.15], [1.105, 1.18, 1.215, 1.34],
@@ -165,9 +198,10 @@ function planWrestle(energies, edge, intensity, draw) {
 }
 
 function tryWrestle(a, b) {
-  if (b.mode !== 'spar' || b.partner !== a || (!a.retaliating && !isRival(a, b)) ||
+  const pounce = a.sparPlan?.bout.pounce;
+  if (b.mode !== 'spar' || b.partner !== a || (!pounce && !a.retaliating && !isRival(a, b)) ||
       [a, b].some((c) => c.foodFight || c.place || c.exit || c.flight || c.den || c.thunder)) return;
-  if (!a.retaliating && !a.manualSpar && rand() >= 0.12 + 0.2 * (a.sparPlan?.intensity ?? 0.5)) return;
+  if (!pounce && !a.retaliating && !a.manualSpar && rand() >= 0.12 + 0.2 * (a.sparPlan?.intensity ?? 0.5)) return;
   const bout = a.sparPlan?.bout ?? reviewBout;
   const lead = a.lead !== bout.counter ? a : b;
   const other = lead.partner;
@@ -232,7 +266,8 @@ function moveWrestlers(lead, other) {
     const top = c === lead, path = top ? first : second;
     const down = top ? restPulse(u, 0.34, 0.63, 1.18, 1.415) : restPulse(u, 0.32, 0.61, 1.275, 1.58);
     const fold = top ? restPulse(u, 0.045, 0.215, 1.21, 1.49) : restPulse(u, 0.11, 0.27, 1.25, 1.61);
-    const hop = top ? restPulse(u, 1.22, 1.34, 1.365, 1.50) : restPulse(u, 1.37, 1.565, 1.58, 1.7);
+    const vault = top && lead.wrestle.pounce ? restPulse(u, 0.065, 0.15, 0.16, 0.26) : 0;
+    const hop = top ? restPulse(u, 1.22, 1.34, 1.365, 1.50) + vault : restPulse(u, 1.37, 1.565, 1.58, 1.7);
     const land = top ? restPulse(u, 1.43, 1.535, 1.56, 1.735) : restPulse(u, 1.61, 1.72, 1.75, 1.92);
     const brace = restPulse(u, 0, 0.068, 0.082, 0.19);
     const weight = restPulse(u, 0, 0.105, 1.74, 1.99);
@@ -241,7 +276,7 @@ function moveWrestlers(lead, other) {
     const yawOffset = top ? down * (0.31 + 0.18 * heave - 0.16 * impact) : -roll * (0.43 - 0.15 * impact);
     c.root.rotation.y = c.heading = c.dir = path.dir + side * yawOffset;
     const recoil = top ? impact : 0;
-    const jump = 0.039 * hop - 0.032 * brace - 0.04 * land;
+    const jump = 0.039 * hop + 0.029 * vault - 0.032 * brace - 0.04 * land;
     const hip = V(side * (top ? 0.003 * down : 0.021 * roll),
       mix(0.196 - 0.018 * fold, top ? 0.182 : 0.092 + 0.017 * c.plump, top ? down : roll) + jump,
       -0.126 + (top ? -0.015 * fold : 0.04 * roll));

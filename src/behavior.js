@@ -305,6 +305,7 @@ function hear(c, source, duration) {
   c.alertPoint = source.clone();
 }
 function act(c, mode, seconds = 0) {
+  if (mode !== 'plushRecoil') c.getaway = null;
   if (c.mode === 'claw' && !c.place && !c.flight) c.p.y = 0;
   if (c.wrestle && mode !== 'spar') cancelPair(c);
   // Don't rewind a torso that's already upside down on a second click.
@@ -315,6 +316,7 @@ function act(c, mode, seconds = 0) {
   }
   if (mode === 'nap') seconds ||= c.habit.linger ? rn(65, 150) : rn(7, 13);
   c.sleepPlan = mode === 'nap' || mode === 'highNap' ? planNap(c, seconds, mode === 'highNap') : null;
+  if (mode !== 'sit') c.sitSnug = null;
   if (c.sleepPlan?.poses) c.rollPlan = c.sleepPlan.poses;
   const starting = mode !== c.mode || t - c.since >= c.timer;
   if (mode === 'loaf') {
@@ -337,7 +339,8 @@ function act(c, mode, seconds = 0) {
   }
   if (c.feather && mode !== 'wand' && mode !== 'flick') endWand(c);
   if (c.petHand && mode !== 'pet') endHand(c);
-  if (c.plush && !['plushSearch', 'plushPick', 'carry', 'meet', 'tug', 'plushRecoil', 'plushNap'].includes(mode)) releasePlush(c);
+  if (c.plush && !(mode === 'flee' && c.reclaim) &&
+      !['plushSearch', 'plushPick', 'carry', 'meet', 'tug', 'plushRecoil', 'plushNap'].includes(mode)) releasePlush(c);
   if (
     mode === 'listen' ||
     mode === 'roll' ||
@@ -384,6 +387,12 @@ function cancelPair(c) {
   let o = c.partner;
   if (o) {
     const resting = guardsRest(o);
+    const prank = c.prank;
+    const snatch = c.snatch;
+    c.prank = o.prank = null;
+    c.snatching = o.snatching = false;
+    c.snatch = o.snatch = null;
+    c.reclaim = o.reclaim = null;
     c.groomPlan = o.groomPlan = c.visitPlan = o.visitPlan = null;
     c.teaseApproach = o.teaseApproach = null;
     c.retaliating = o.retaliating = false;
@@ -394,6 +403,9 @@ function cancelPair(c) {
     o.partner = c.partner = null;
     c.socialCooldown = max(c.socialCooldown || 0, t + rn(5, 9));
     o.socialCooldown = max(o.socialCooldown || 0, t + rn(5, 9));
+    if (prank) return settlePrank(o);
+    if (snatch?.owner === o && o.plush)
+      return go(o, snatch.outcome === 'take' ? choose(o, 1.2, o.dir) : snatch.exit, 'carry');
     if (o.mode === 'highNap') return;
     if (o.place?.route) drop(o);
     else if (!resting) act(o, 'wait', 0.64);
@@ -640,6 +652,7 @@ function finishJump(c) {
     f();
     return;
   }
+  if (c.prank) return act(c, c.place ? 'perch' : 'wait', 1.5);
   if (c.place) {
     if (style === 'stepDown') return act(c, 'descendStep', c.habit.linger ? rn(0.3, 0.68) : rn(0.08, 0.21));
     if (c.place.route) return act(c, 'climbStep', rn(0.16, 0.37));
@@ -1338,6 +1351,8 @@ function tick(c, dt) {
     almost = false,
     resting = 0;
   c.wantMove = false;
+  if (c.snatch) return;
+  if (c.getaway && age < c.timer) return runWithPrize(c, age, dt);
   if (m === 'spar' && o && !c.wrestle && age > c.timer) tryWrestle(c, o);
   if (tucked(c)) {
     denTick(c);
@@ -1387,6 +1402,10 @@ function tick(c, dt) {
     advanceBedWalk(c);
   } else if (c.flight) {
     jumpTick(c, dt);
+  } else if (c.prank && m !== 'climb' && m !== 'meet' &&
+      !(m === 'walk' && range(c.p, c.goal) > 0.05 && !c.prank.hit)) {
+    // The partner's jump or tap determines when this cat can move again.
+    if (c === c.prank.a || (c.prank.hit && m !== 'highNap')) c.heading = yaw(p, o.p);
   } else if (m === 'doorwalk') {
     const route = floorRoute(p, c.goal);
     dist = route.distance;
@@ -1482,6 +1501,12 @@ function tick(c, dt) {
     } else if (m === 'meet' && !o) {
       // A recall during the approach can clear the pair before this tick.
       act(c, 'wait', 0.55);
+    } else if (m === 'meet' && c.prank) {
+      if (dist < 0.032) c.heading = yaw(p, o.p);
+      else {
+        want = min(0.94, dist * 6);
+        drive = true;
+      }
     } else if (m === 'meet' && c.social === 'tease') {
       if (dist < (c.teaseApproach.style === 'tiptoe' ? 0.018 : 0.043)) {
         c.heading = c.teaseApproach.heading;
@@ -1588,6 +1613,8 @@ function tick(c, dt) {
       want = min(c.thunder?.pace ?? pace, max(0, dist - stop) * 5.9);
       drive = true;
     }
+  } else if (c.place?.route && m === 'loaf') {
+    if (age > c.timer) leaveSteps(c);
   } else if (c.place?.route) {
     stepsTick(c, age);
   } else if (m === 'highNap') {
@@ -1801,6 +1828,7 @@ function update(dt) {
   observeJournals();
 }
 function stepGroup(dt) {
+  for (const c of cats) if (c.prank?.a === c) stepPrank(c.prank);
   for (const c of cats) if (c.pursuit && c.mode === 'flee' && c.partner?.mode === 'pursue') updatePursuit(c);
   planRoutes();
   for (let a of cats) {
@@ -1808,10 +1836,11 @@ function stepGroup(dt) {
     a.pz = a.p.z;
     tick(a, dt);
   }
+  for (const a of cats) if (a.snatch?.thief === a) stepSnatch(a.snatch, dt);
   for (const a of cats) if (a.wrestle && a.lead) moveWrestlers(a, a.partner);
   separate(dt);
   for (let a of cats) {
-    let speed = a.flight?.step
+    let speed = a.mode === 'claw' && a.clawSite.pass ? a.clawSite.pass.pace : a.flight?.step
       ? a.flight.pace
       : a.flight
         ? 0
